@@ -84,12 +84,20 @@ float3 ray_color(in const Ray ray)
 {
     HitRecord hitRecord;
     float2 uv;
-    const bool didHit = hit(ray, { 0.0f, INFINITY }, hitRecord, uv);
+    Quad checkerQuad = make_quad(
+        float3(-0.5f, -0.5f, -rayTracingParams.quadZ),
+        float3(1.0f, 0.0f, 0.0f),
+        float3(0.0f, 1.0f, 0.0f)
+    );
+
+    const bool didHit = hit(checkerQuad, ray, { 0.0f, INFINITY }, hitRecord, uv);
+
     if (didHit)
     {
         return checkerboard_8x8(uv);
     }
 
+    // Sky blue gradient
     const float3 unit_direction = normalize(ray.direction);
     const float a = 0.5f * (unit_direction.y + 1.0f);
     return (1.0f - a) * float3(1.0f, 1.0f, 1.0f) + a * float3(0.5f, 0.7f, 1.0f);

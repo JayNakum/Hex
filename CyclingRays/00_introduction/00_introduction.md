@@ -11,10 +11,7 @@ For every feature we are provided with hundereds of thousands of properties to t
 
 Rendering is one such area where I personally have been very curious about each of the properties and settings. Mostly because this has been my domain for years but also because I have a very shitty PC and my scenes take forever to render. The tutorials that I found online always blasted me with *"set property_x to this and set property_y to that"* but following them was never a guaranteed save in my render times. We need to understand that all scenes are different and no one can ever give a generic solution that works for all. So I always wanted to dig into this so that I can get my renders quickly without compromising the quality or the creative vision of the artwork.
 
-## Blender Cycles Renderer
-> [Cycles](https://www.cycles-renderer.org/) is a physically based production renderer developed by the [Blender project](https://www.blender.org/). It is a path tracing renderer focused on interactivity and ease of use, while supporting many [production features](https://www.cycles-renderer.org/features/).
-
-Cycles has been my primary choice when rendering my scenesd. Since it is a *path tracing renderer* it allows very complex light simulations and can deliver impressive results. But what is path tracing, why does it allow complex light simulations and why is it slower compared to other renderers such as [EEVEE](https://docs.blender.org/manual/en/latest/render/eevee/index.html), what can we do to get our results in reasonable time, what does each of the setting do, what does the code look like, how to make it render fast, and how to tweak the values optimally. These are all the questions that we will attempt to answer in this book.  
+[**Blender Cycles**](https://www.cycles-renderer.org/) has been my primary choice when rendering my scenes. Since it is a *path tracing renderer* it allows very complex light simulations and can deliver impressive results. But what is path tracing, why does it allow complex light simulations and why is it slower compared to other renderers such as [EEVEE](https://docs.blender.org/manual/en/latest/render/eevee/index.html), what can we do to get our results in reasonable time, what does each of the setting do, what does the code look like, how to make it render fast, and how to tweak the values optimally. These are all the questions that we will attempt to answer in this book.  
 While we do take cycles as our primary example, if you do not use cycles, the core concepts discussed here remain the same across all the path tracing renderers and this book will work as a base and will provide a direction for you to further explore your renderer of choice.
 
 This book is for both artists and programmers. From sharing my artwork to writing custom C++ experiments, we are going to dive as deep as we need.  
@@ -36,7 +33,7 @@ I am calling this render engine Hex. It is written in C++ and uses [Vulkan](http
 The rendering architecture is similar to my [d3d renderer Harmony](https://jaynakum.github.io/blog/5/GerstnerWaves#a-bit-about-harmony) with [memory management](https://jaynakum.github.io/blog/7/GPUMemoryManagement) and [shader input management](https://jaynakum.github.io/blog/7/GPUMemoryManagement) systems. However, since Vulkan is much more explicit by design, additional controls are provided to utilize it fully. This engine is designed with vulkan in mind only and hence does not include a separate API abstraction layer unlike Harmony. For example here, the command context directly makes vulkan calls. Following this simplified the code a little bit and allowed me to jump into ray tracing directly.  
 For shaders, I am using [Slang](https://shader-slang.org/) and currently the engine is setup to have one compute pass for ray tracing and one present pass that displays our image on swapchain.
 
-I don't feel the need to share the fully working projects because this book is not a C++ path tracer tutorial but the aim is to understand the core concepts of path tracing with a good example by our side so that we can explore other path tracers and write our own renderer without such spoon feeding tutorials.
+This book is not a C++ path tracer tutorial but the aim is to understand the core concepts of path tracing with a good example by our side. So that we can explore other path tracers and write our own renderers without spoon feeding tutorials.
 
 ## Ray Tracing
 [![Ray Tracing In One Weekend Image](https://raytracing.github.io/images/img-1.23-book1-final.jpg)](https://raytracing.github.io/books/RayTracingInOneWeekend.html)
@@ -62,4 +59,18 @@ The light ray fundamentals are better understood via a [pinhole camera](https://
 
 [![tracing rays from camera to light](https://d29g4g2dyqv443.cloudfront.net/sites/default/files/pictures/2018/RayTracing/ray-tracing-image-1.jpg)](https://developer.nvidia.com/discover/ray-tracing)
 
-This process of casting rays is one of the most important fundamentals that we need to clear up before we take a look at all the cycles rendering parameters one by one. The details about the math and how we compute the image color are trivial at this point and we will explore them one by one throughout the book, the only process that you need to know is that the camera casts rays in the direction of pixels of our image and whatever color that the calculation results in, will be the image.
+This process of casting rays is one of the most important fundamentals that we need to clear up before we take a look at all the cycles rendering parameters one by one. The details about the math and how we compute the image color are trivial at this point and we will explore them one by one throughout the book, the only process that you need to know is that the camera casts rays in the direction of pixels of our image and whatever color that the calculation results in, will be the rendered image.
+
+## Blender Cycles Renderer
+
+> [Cycles](https://www.cycles-renderer.org/) is a physically based production renderer developed by the [Blender project](https://www.blender.org/). It is a path tracing renderer focused on interactivity and ease of use, while supporting many [production features](https://www.cycles-renderer.org/features/).
+
+On the user level, it provides flexible artistic control expected for a wide variety of production needs, while keeping interactivity and ease of use as its core design principle. On a technical level, it supports rendering on CPUs and GPUs from all major vendors with minimal amount of code duplication and permutation. And to use it effectively, we need to [understand it](https://youtu.be/etGMk9wYwNs) from inside out. It is designed to be independent of blender and can be integrated in any application.
+
+[![cycles modules architecture](https://developer.blender.org/docs/images/Cycles-modules-architecture.png)](https://developer.blender.org/docs/features/cycles/source_layout/)
+
+The renderer's architecture is divided into multiple modules, and the **Host Application** module is the adapter that any application such as blender sees. It converts the scene data into the *cycles scene graph*. A scene graph is a (renderer specific) representation of a 3D scene and its format depends on the internal implementation of the renderer. It is the layer that is also responsible for synchronizing the changes in scene between the DCC application and the cycles.
+
+The next module is the **Session**. It is the root object created by the host application and owns all the data needed for rendering and also provides algorithm for top level render scheduling.
+
+The **Integrator** implements the ray tracing algorithms and it balances the work between multiple hardwares
