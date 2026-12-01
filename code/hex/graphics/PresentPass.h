@@ -1,13 +1,5 @@
 #pragma once
 
-#include "core/common.h"
-
-#include "vulkan/vkCommon.h"
-
-#include "vulkan/ShaderInput.h"
-#include "vulkan/ResourceTable.h"
-#include "vulkan/Pipeline.h"
-
 #include "PassCore.h"
 
 namespace graphics

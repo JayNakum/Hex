@@ -23,8 +23,6 @@ namespace graphics
         mParams.randomSeed = mRandomSeed;
         mParams.samplesPerPixel = mSamplesPerPixel;
 
-        mParams.quadZ = mQuadZ;
-
         const float viewportHeight = 2.0f;
         const float aspectRatio = static_cast<float>(IMAGE_WIDTH) / static_cast<float>(IMAGE_HEIGHT);
         const float viewportWidth = viewportHeight * aspectRatio;
@@ -44,12 +42,12 @@ namespace graphics
         mParams.pixelDeltaV = pixelDeltaV;
     }
 
-    void RayTracingPassData::setSceneColorPreview(const Device& device, const uint32_t frameIndex, VkImage vkImageSceneColor)
+    void RayTracingPassData::setSceneColorPreview(const Device& device, VkSampler vkSampler, const uint32_t frameIndex, VkImage vkImageSceneColor)
     {
         ImGuiTextureBinding& sceneColorBinding = mSceneColorBindings[frameIndex];
         if (sceneColorBinding.vkDescriptorSet == VK_NULL_HANDLE)
         {
-            sceneColorBinding = ImGuiPass::bind(device, ImGuiPass::getSampler(ImGuiPass::Sampler::LinearClamp), vkImageSceneColor, SCENE_COLOR_FORMAT, ResourceStates::UnorderedAccess);
+            sceneColorBinding = ImGuiPass::bind(device, vkSampler, vkImageSceneColor, SCENE_COLOR_FORMAT, ResourceStates::UnorderedAccess);
         }
 
         mSceneColorTextureId = sceneColorBinding.textureId;
@@ -68,8 +66,6 @@ namespace graphics
             changed |= ImGui::InputInt("Samples Per Pixel", reinterpret_cast<int*>(&mSamplesPerPixel));
             changed |= ImGui::DragFloat3("Camera Center", reinterpret_cast<float*>(&mCameraCenter));
             changed |= ImGui::DragFloat("Focal Length", &mFocalLength);
-
-            changed |= ImGui::SliderFloat("Quad Position", &mQuadZ, 0.0f, 80.0f);
 
             if (changed)
             {
@@ -98,20 +94,20 @@ namespace graphics
     {
         mRandomSeed = 0x1deadb0b;
         mSamplesPerPixel = 1;
-        mQuadZ = 1.0f;
 
         mCameraCenter = vec3f(0.0f);
         mFocalLength = 1.0f;
         recalculate();
     }
 
-	ResourceTable::Layout RayTracingPass::buildResourceTableLayout()
-	{
+    ResourceTable::Layout RayTracingPass::buildResourceTableLayout()
+    {
         ResourceTable::Layout layout{};
         layout.vkShaderStageFlagsVisibility = VK_SHADER_STAGE_COMPUTE_BIT;
         layout.ranges = {
             { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 },
             { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1 },
             { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1 }
         };
         return layout;
@@ -161,7 +157,7 @@ namespace graphics
     {
         for (uint32_t frameIndex = 0; frameIndex < FRAMES_IN_FLIGHT; ++frameIndex)
         {
-            createGPUResources(frameIndex, resourceManager);
+            createFrameResources(frameIndex, resourceManager);
         }
     }
 
@@ -211,7 +207,10 @@ namespace graphics
     void RayTracingPass::preDispatch(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame)
     {
         const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index));
-        context.transitionBarrier(vkImageSceneColor, ResourceStates::PixelShaderResource, ResourceStates::UnorderedAccess, VK_IMAGE_ASPECT_COLOR_BIT, queueFamilies.graphics, queueFamilies.compute);
+        context.transitionBarrier(vkImageSceneColor, ResourceStates::ComputeShaderResource, ResourceStates::UnorderedAccess);
+
+        const VkImage vkImageSceneDepth = resourceManager.getImage(frameResourceID("UA_SceneDepth_RayTracing_DispatchPass", frame.index));
+        context.transitionBarrier(vkImageSceneDepth, ResourceStates::ComputeShaderResource, ResourceStates::UnorderedAccess);
 
         if (mParamsAcquirePending[frame.index])
         {
@@ -221,18 +220,22 @@ namespace graphics
         }
     }
 
-    void RayTracingPass::postDispatch(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame)
+    void RayTracingPass::postDispatch(CommandContext& context, const QueueFamilies&, ResourceManager& resourceManager, FrameConstants frame)
     {
         const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index));
-        context.transitionBarrier(vkImageSceneColor, ResourceStates::UnorderedAccess, ResourceStates::PixelShaderResource, VK_IMAGE_ASPECT_COLOR_BIT, queueFamilies.compute, queueFamilies.graphics);
+        context.transitionBarrier(vkImageSceneColor, ResourceStates::UnorderedAccess, ResourceStates::ComputeShaderResource);
 
-        mPassData.setSceneColorPreview(mDevice, frame.index, vkImageSceneColor);
+        const VkImage vkImageSceneDepth = resourceManager.getImage(frameResourceID("UA_SceneDepth_RayTracing_DispatchPass", frame.index));
+        context.transitionBarrier(vkImageSceneDepth, ResourceStates::UnorderedAccess, ResourceStates::ComputeShaderResource);
+
+        mPassData.setSceneColorPreview(mDevice, resourceManager.getSampler("Sampler_LinearClamp"), frame.index, vkImageSceneColor);
     }
 
     void RayTracingPass::dispatch(CommandContext& context, const ResourceManager& resourceManager, FrameConstants frame)
     {
         const std::string outputName = frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index);
-        const VkImageView vkImageViewTarget = resourceManager.getImageView(outputName, "SR_SceneColor");
+        const VkImageView vkImageViewTarget = resourceManager.getImageView(outputName);
+        const VkImageView vkImageViewDepth = resourceManager.getImageView(frameResourceID("UA_SceneDepth_RayTracing_DispatchPass", frame.index));
         const VkExtent2D vkExtent2D = resourceManager.getExtent(outputName);
 
         const std::string passConstantsBufferName = frameResourceID("CB_CommonPassParams_RayTracing_DispatchPass", frame.index);
@@ -245,6 +248,7 @@ namespace graphics
         resourceTable.setResource(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, resourceManager.getBuffer(passConstantsBufferName));
         resourceTable.setResource(1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, resourceManager.getBuffer(rayTracingParamsBufferName));
         resourceTable.setResource(2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, vkImageViewTarget, ResourceStates::UnorderedAccess);
+        resourceTable.setResource(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, vkImageViewDepth, ResourceStates::UnorderedAccess);
 
         context.bindPipeline(mPipeline);
 
@@ -257,8 +261,8 @@ namespace graphics
         context.dispatch2D(vkExtent2D.width, vkExtent2D.height, 32, 32);
     }
 
-	void RayTracingPass::createGPUResources(const uint32_t frameIndex, ResourceManager& resourceManager)
-	{
+    void RayTracingPass::createFrameResources(const uint32_t frameIndex, ResourceManager& resourceManager)
+    {
         const std::string outputName = frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frameIndex);
 
         resourceManager.createRenderTexture(
@@ -268,7 +272,18 @@ namespace graphics
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             MemoryHeap::ResourceCategory::RenderTargetData);
 
-        resourceManager.createImageView(outputName, ResourceManager::ImageViewCreateInfo{}, "SR_SceneColor");
+        resourceManager.createImageView(outputName, ResourceManager::ImageViewCreateInfo{}, outputName);
+
+        const std::string depthName = frameResourceID("UA_SceneDepth_RayTracing_DispatchPass", frameIndex);
+
+        resourceManager.createRenderTexture(
+            depthName,
+            RayTracingPassData::IMAGE_WIDTH, RayTracingPassData::IMAGE_HEIGHT,
+            RayTracingPassData::SCENE_DEPTH_FORMAT,
+            VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            MemoryHeap::ResourceCategory::RenderTargetData);
+
+        resourceManager.createImageView(depthName, ResourceManager::ImageViewCreateInfo{}, depthName);
 
         resourceManager.createBuffer(
             frameResourceID("CB_CommonPassParams_RayTracing_DispatchPass", frameIndex),
@@ -284,5 +299,5 @@ namespace graphics
             frameResourceID("Uploader_CB_RayTracingParams_RayTracing_DispatchPass", frameIndex),
             ResourceManager::BufferCreateInfo{ sizeof(RayTracingPassData::Params), VK_BUFFER_USAGE_TRANSFER_SRC_BIT },
             MemoryHeap::ResourceCategory::UploadData);
-	}
+    }
 }

@@ -1,30 +1,16 @@
 #pragma once
 
-#include "core/common.h"
-
-#include "vulkan/vkCommon.h"
-
-#include "vulkan/ShaderInput.h"
-#include "vulkan/ResourceTable.h"
-#include "vulkan/Pipeline.h"
-
 #include "PassCore.h"
-#include "ImGUI.h"
-
-namespace graphics
-{
-    class Device;
-    class CommandContext;
-}
 
 namespace graphics
 {
     class RayTracingPassData : public PassData
     {
     public:
-        static constexpr uint32_t IMAGE_WIDTH = 400;
-        static constexpr uint32_t IMAGE_HEIGHT = 300;
+        static constexpr uint32_t IMAGE_WIDTH = 3840;
+        static constexpr uint32_t IMAGE_HEIGHT = 2160;
         static constexpr VkFormat SCENE_COLOR_FORMAT = VK_FORMAT_R8G8B8A8_UNORM;
+        static constexpr VkFormat SCENE_DEPTH_FORMAT = VK_FORMAT_R32_SFLOAT;
 
         struct Params
         {
@@ -35,15 +21,13 @@ namespace graphics
 
             uint32_t randomSeed;
             uint32_t samplesPerPixel;
-
-            float quadZ;
         };
 
         RayTracingPassData();
 
         inline const Params& getParams() const { return mParams; }
 
-        void setSceneColorPreview(const Device& device, const uint32_t frameIndex, VkImage vkImageSceneColor);
+        void setSceneColorPreview(const Device& device, VkSampler vkSampler, const uint32_t frameIndex, VkImage vkImageSceneColor);
 
         inline const std::array<ImGuiTextureBinding, FRAMES_IN_FLIGHT>& getSceneColorBindings() const { return mSceneColorBindings; }
 
@@ -59,8 +43,6 @@ namespace graphics
 
         vec3f mCameraCenter = vec3f(0.0f);
         float mFocalLength = 1.0f;
-
-        float mQuadZ = 1.0f;
 
         Params mParams;
 
@@ -86,7 +68,7 @@ namespace graphics
         void postDispatch(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame) override;
 
     private:
-        void createGPUResources(const uint32_t frameIndex, ResourceManager& resourceManager);
+        void createFrameResources(const uint32_t frameIndex, ResourceManager& resourceManager);
 
     private:
         static ResourceTable::Layout buildResourceTableLayout();

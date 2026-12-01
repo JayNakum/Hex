@@ -38,7 +38,6 @@ namespace graphics
 
         inline const Device& getDevice() const { return mDevice; }
         inline VkCommandBuffer get() const { return mVkCommandBuffer; }
-        inline VkFence getFence() const { return mVkFence; }
 
         void beginRendering(const RenderingInfo& renderingInfo);
         void endRendering();
@@ -47,8 +46,7 @@ namespace graphics
         void transitionBarrier(const VkImage& vkImage, const ResourceState& vkResourceStateOld, const ResourceState& vkResourceStateNew, const VkImageAspectFlags vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT, const uint32_t srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, const uint32_t dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED);
 
         void copyBuffer(const VkBuffer& vkBufferSrc, const VkBuffer& vkBufferDst, const uint64_t size, const uint64_t srcOffset = 0, const uint64_t dstOffset = 0);
-        void copyBufferToImage(const VkBuffer& vkBufferSrc, VkImage& vkImageDst, const uint32_t width, const uint32_t height, const uint32_t depth = 1);
-
+        void copyBufferToImage(const VkBuffer& vkBufferSrc, const VkImage& vkImageDst, const uint32_t width, const uint32_t height, const uint32_t depth = 1);
         void setViewport(const float x, const float y, const float width, const float height, const float minDepth = 0.0f, const float maxDepth = 1.0f);
         void setScissor(const int32_t x, const int32_t y, const uint32_t width, const uint32_t height);
 
@@ -74,7 +72,6 @@ namespace graphics
 
         VkCommandPool mVkCommandPool;
         VkCommandBuffer mVkCommandBuffer;
-        VkFence mVkFence;
 
         VkPipelineBindPoint mVkPipelineBindPoint;
     };

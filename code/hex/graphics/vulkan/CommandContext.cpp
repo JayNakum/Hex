@@ -35,37 +35,21 @@ namespace graphics
 
             return vkCommandBuffer;
         }
-
-        VkFence createSignaledFence(const Device& device)
-        {
-            VkFenceCreateInfo vkFenceCreateInfo{};
-            vkFenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-            vkFenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-
-            VkFence vkFence = VK_NULL_HANDLE;
-            const VkResult vkResult = vkCreateFence(device.get(), &vkFenceCreateInfo, nullptr, &vkFence);
-            HEX_ASSERT(vkResult == VK_SUCCESS, "Failed to create VkFence. ", utility::translateErrorCode(vkResult).c_str());
-
-            return vkFence;
-        }
     }
 
     CommandContext::CommandContext(const Device& device, const CreateInfo& createInfo)
         : mDevice{ device }
         , mVkCommandPool{ createCommandPool(device, createInfo.queueFamilyIndex) }
         , mVkCommandBuffer{ allocateCommandBuffer(device, mVkCommandPool) }
-        , mVkFence{ createSignaledFence(device) }
         , mVkPipelineBindPoint{ VK_PIPELINE_BIND_POINT_GRAPHICS }
     {
     }
 
     CommandContext::~CommandContext()
     {
-        vkDestroyFence(mDevice.get(), mVkFence, nullptr);
         vkDestroyCommandPool(mDevice.get(), mVkCommandPool, nullptr);
         mVkCommandPool = VK_NULL_HANDLE;
         mVkCommandBuffer = VK_NULL_HANDLE;
-        mVkFence = VK_NULL_HANDLE;
     }
 
     void CommandContext::beginRendering(const RenderingInfo& renderingInfo)
@@ -161,7 +145,7 @@ namespace graphics
         vkCmdCopyBuffer(mVkCommandBuffer, vkBufferSrc, vkBufferDst, 1, &vkBufferCopyRegion);
     }
 
-    void CommandContext::copyBufferToImage(const VkBuffer& vkBufferSrc, VkImage& vkImageDst, const uint32_t width, const uint32_t height, const uint32_t depth)
+    void CommandContext::copyBufferToImage(const VkBuffer& vkBufferSrc, const VkImage& vkImageDst, const uint32_t width, const uint32_t height, const uint32_t depth)
     {
         VkBufferImageCopy vkBufferImageCopyRegion{};
         vkBufferImageCopyRegion.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
@@ -240,9 +224,6 @@ namespace graphics
 
     void CommandContext::reset()
     {
-        const VkResult vkResultFenceReset = vkResetFences(mDevice.get(), 1, &mVkFence);
-        HEX_ASSERT(vkResultFenceReset == VK_SUCCESS, "Failed to reset VkFence. ", utility::translateErrorCode(vkResultFenceReset).c_str());
-
         const VkResult vkResultReset = vkResetCommandBuffer(mVkCommandBuffer, 0);
         HEX_ASSERT(vkResultReset == VK_SUCCESS, "Failed to reset VkCommandBuffer. ", utility::translateErrorCode(vkResultReset).c_str());
 

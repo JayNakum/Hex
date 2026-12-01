@@ -5,6 +5,22 @@
 
 namespace graphics
 {
+    namespace
+    {
+        ResourceManager::SamplerCreateInfo buildSamplerInfo(const VkFilter vkFilter, const VkSamplerMipmapMode vkMipmapMode, const VkSamplerAddressMode vkAddressMode, const float maxAnisotropy)
+        {
+            ResourceManager::SamplerCreateInfo createInfo{};
+            createInfo.vkMagFilter = vkFilter;
+            createInfo.vkMinFilter = vkFilter;
+            createInfo.vkMipmapMode = vkMipmapMode;
+            createInfo.vkAddressModeU = vkAddressMode;
+            createInfo.vkAddressModeV = vkAddressMode;
+            createInfo.vkAddressModeW = vkAddressMode;
+            createInfo.maxAnisotropy = maxAnisotropy;
+            return createInfo;
+        }
+    }
+
     ResourceManager::ResourceManager(const Device& device, const PhysicalDevice& physicalDevice)
         : mDevice{ device }
         , mMemoryHeap{ device, physicalDevice }
@@ -16,6 +32,12 @@ namespace graphics
         , mResourceTables{}
         , mSamplers{}
     {
+        createSampler("Sampler_PointWrap", buildSamplerInfo(VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_REPEAT, 1.0f));
+        createSampler("Sampler_PointClamp", buildSamplerInfo(VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 1.0f));
+        createSampler("Sampler_LinearWrap", buildSamplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT, 1.0f));
+        createSampler("Sampler_LinearClamp", buildSamplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 1.0f));
+        createSampler("Sampler_AnisotropicWrap", buildSamplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT, 8.0f));
+        createSampler("Sampler_AnisotropicClamp", buildSamplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 8.0f));
     }
 
     ResourceManager::~ResourceManager()
@@ -25,9 +47,9 @@ namespace graphics
             vkDestroySampler(mDevice.get(), it->second, nullptr);
         }
 
-        for (std::unordered_map<std::string, VkImageView>::iterator it = mImageViews.begin(); it != mImageViews.end(); ++it)
+        for (std::unordered_map<std::string, ImageViewResource>::iterator it = mImageViews.begin(); it != mImageViews.end(); ++it)
         {
-            vkDestroyImageView(mDevice.get(), it->second, nullptr);
+            vkDestroyImageView(mDevice.get(), it->second.vkImageView, nullptr);
         }
 
         for (std::unordered_map<std::string, BufferResource>::iterator it = mBuffers.begin(); it != mBuffers.end(); ++it)
@@ -48,30 +70,10 @@ namespace graphics
         return createImageResource(name, width, height, format, usage, category, VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
-    const VkImage& ResourceManager::createDepthTexture(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const MemoryHeap::ResourceCategory category)
-    {
-        return createImageResource(name, width, height, format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, category, VK_IMAGE_ASPECT_DEPTH_BIT);
-    }
-
-    const VkImage& ResourceManager::recreateRenderTexture(const std::string& name, const uint32_t width, const uint32_t height)
-    {
-        const std::unordered_map<std::string, ImageResource>::iterator it = mImages.find(name);
-        requireExists(it != mImages.end(), name, "Image");
-
-        const MemoryHeap::ResourceCategory category = it->second.category;
-        const VkFormat format = it->second.vkFormat;
-        const VkImageUsageFlags usage = it->second.vkImageUsageFlags;
-        const VkImageAspectFlags aspect = it->second.vkImageAspectFlags;
-
-        releaseImage(name);
-
-        return createImageResource(name, width, height, format, usage, category, aspect);
-    }
-
     void ResourceManager::releaseImage(const std::string& name)
     {
         const std::unordered_map<std::string, ImageResource>::iterator it = mImages.find(name);
-        requireExists(it != mImages.end(), name, "Image");
+        HEX_ASSERT(it != mImages.end(), "Image resource with ID ", name, " does not exist.");
 
         destroyViewsForResource(name);
         vkDestroyImage(mDevice.get(), it->second.vkImage, nullptr);
@@ -79,15 +81,10 @@ namespace graphics
         mImages.erase(it);
     }
 
-    VkImage& ResourceManager::getImage(const std::string& name)
-    {
-        return const_cast<VkImage&>(static_cast<const ResourceManager&>(*this).getImage(name));
-    }
-
     const VkImage& ResourceManager::getImage(const std::string& name) const
     {
         const std::unordered_map<std::string, ImageResource>::const_iterator it = mImages.find(name);
-        requireExists(it != mImages.end(), name, "Image");
+        HEX_ASSERT(it != mImages.end(), "Image resource with ID ", name, " does not exist.");
         return it->second.vkImage;
     }
 
@@ -100,45 +97,34 @@ namespace graphics
         }
 
         const std::unordered_map<std::string, ExternalImage>::const_iterator externalIt = mExternalImages.find(name);
-        requireExists(externalIt != mExternalImages.end(), name, "Image");
+        HEX_ASSERT(externalIt != mExternalImages.end(), "Image resource with ID ", name, " does not exist.");
         return externalIt->second.vkExtent2D;
     }
 
     VkImageView ResourceManager::createImageView(const std::string& name, const ImageViewCreateInfo& viewInfo, const std::string& alias)
     {
         const std::unordered_map<std::string, ImageResource>::iterator it = mImages.find(name);
-        requireExists(it != mImages.end(), name, "Image");
+        HEX_ASSERT(it != mImages.end(), "Image resource with ID ", name, " does not exist.");
 
-        const std::string key = buildImageViewKey(name, alias);
-        const std::pair<std::unordered_map<std::string, VkImageView>::iterator, bool> insertResult = mImageViews.try_emplace(key, VK_NULL_HANDLE);
-        HEX_ASSERT(insertResult.second, "Image view with alias ", alias, " already exists for image resource ", name, ".");
+        const std::string& key = resolveViewAlias(name, alias);
+        const std::pair<std::unordered_map<std::string, ImageViewResource>::iterator, bool> insertResult = mImageViews.try_emplace(key, ImageViewResource{ VK_NULL_HANDLE, name });
+        HEX_ASSERT(insertResult.second, "Image view with alias ", key, " already exists.");
 
-        insertResult.first->second = buildImageView(mDevice, it->second, viewInfo);
-        return insertResult.first->second;
+        insertResult.first->second.vkImageView = buildImageView(mDevice, it->second, viewInfo);
+        return insertResult.first->second.vkImageView;
     }
 
     VkImageView ResourceManager::getImageView(const std::string& name, const std::string& alias) const
     {
-        const std::string key = buildImageViewKey(name, alias);
-        const std::unordered_map<std::string, VkImageView>::const_iterator viewIt = mImageViews.find(key);
+        const std::unordered_map<std::string, ImageViewResource>::const_iterator viewIt = mImageViews.find(resolveViewAlias(name, alias));
         if (viewIt != mImageViews.end())
         {
-            return viewIt->second;
+            return viewIt->second.vkImageView;
         }
 
         const std::unordered_map<std::string, ExternalImage>::const_iterator externalIt = mExternalImages.find(name);
-        requireExists(externalIt != mExternalImages.end(), name, "Image view");
+        HEX_ASSERT(externalIt != mExternalImages.end(), "Image view resource with ID ", name, " does not exist.");
         return externalIt->second.vkImageView;
-    }
-
-    void ResourceManager::destroyImageView(const std::string& name, const std::string& alias)
-    {
-        const std::string key = buildImageViewKey(name, alias);
-        const std::unordered_map<std::string, VkImageView>::iterator it = mImageViews.find(key);
-        requireExists(it != mImageViews.end(), name, "Image view");
-
-        vkDestroyImageView(mDevice.get(), it->second, nullptr);
-        mImageViews.erase(it);
     }
 
     void ResourceManager::registerImageView(const std::string& name, VkImageView vkImageView, const VkExtent2D& vkExtent2D)
@@ -162,29 +148,24 @@ namespace graphics
     void ResourceManager::releaseBuffer(const std::string& name)
     {
         const std::unordered_map<std::string, BufferResource>::iterator it = mBuffers.find(name);
-        requireExists(it != mBuffers.end(), name, "Buffer");
+        HEX_ASSERT(it != mBuffers.end(), "Buffer resource with ID ", name, " does not exist.");
 
         vkDestroyBuffer(mDevice.get(), it->second.vkBuffer, nullptr);
         mMemoryHeap.deallocate(it->second.category, it->second.allocationOffset, it->second.allocationSize);
         mBuffers.erase(it);
     }
 
-    VkBuffer& ResourceManager::getBuffer(const std::string& name)
-    {
-        return const_cast<VkBuffer&>(static_cast<const ResourceManager&>(*this).getBuffer(name));
-    }
-
     const VkBuffer& ResourceManager::getBuffer(const std::string& name) const
     {
         const std::unordered_map<std::string, BufferResource>::const_iterator it = mBuffers.find(name);
-        requireExists(it != mBuffers.end(), name, "Buffer");
+        HEX_ASSERT(it != mBuffers.end(), "Buffer resource with ID ", name, " does not exist.");
         return it->second.vkBuffer;
     }
 
     void ResourceManager::writeBuffer(const std::string& name, const void* data, const uint64_t size, const uint64_t offset) const
     {
         const std::unordered_map<std::string, BufferResource>::const_iterator it = mBuffers.find(name);
-        requireExists(it != mBuffers.end(), name, "Buffer");
+        HEX_ASSERT(it != mBuffers.end(), "Buffer resource with ID ", name, " does not exist.");
 
         const BufferResource& bufferResource = it->second;
         void* mapped = mMemoryHeap.map(bufferResource.category, size, bufferResource.allocationOffset + offset);
@@ -205,7 +186,7 @@ namespace graphics
     ResourceTable& ResourceManager::getResourceTable(const std::string& name) const
     {
         const std::unordered_map<std::string, ResourceTable>::iterator it = mResourceTables.find(name);
-        requireExists(it != mResourceTables.end(), name, "ResourceTable");
+        HEX_ASSERT(it != mResourceTables.end(), "ResourceTable resource with ID ", name, " does not exist.");
         return it->second;
     }
 
@@ -244,11 +225,9 @@ namespace graphics
     VkSampler ResourceManager::getSampler(const std::string& name) const
     {
         const std::unordered_map<std::string, VkSampler>::const_iterator it = mSamplers.find(name);
-        requireExists(it != mSamplers.end(), name, "Sampler");
+        HEX_ASSERT(it != mSamplers.end(), "Sampler resource with ID ", name, " does not exist.");
         return it->second;
     }
-
-    // Private helpers
 
     const VkImage& ResourceManager::createImageResource(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage, const MemoryHeap::ResourceCategory category, const VkImageAspectFlags aspect)
     {
@@ -256,7 +235,7 @@ namespace graphics
         const Allocation allocation = allocateAndBindImage(mDevice, mMemoryHeap, category, vkImage);
         const VkExtent2D vkExtent2D{ width, height };
 
-        const std::pair<std::unordered_map<std::string, ImageResource>::iterator, bool> insertResult = mImages.try_emplace(name, ImageResource{ vkImage, format, vkExtent2D, usage, aspect, category, allocation.rawOffset, allocation.size });
+        const std::pair<std::unordered_map<std::string, ImageResource>::iterator, bool> insertResult = mImages.try_emplace(name, ImageResource{ vkImage, format, vkExtent2D, aspect, category, allocation.rawOffset, allocation.size });
         HEX_ASSERT(insertResult.second, "Image resource with ID ", name, " already exists.");
 
         return insertResult.first->second.vkImage;
@@ -283,19 +262,18 @@ namespace graphics
         return vkImageView;
     }
 
-    std::string ResourceManager::buildImageViewKey(const std::string& name, const std::string& alias)
+    const std::string& ResourceManager::resolveViewAlias(const std::string& name, const std::string& alias)
     {
-        return name + "#" + alias;
+        return alias.empty() ? name : alias;
     }
 
     void ResourceManager::destroyViewsForResource(const std::string& name)
     {
-        const std::string prefix = name + "#";
-        for (std::unordered_map<std::string, VkImageView>::iterator it = mImageViews.begin(); it != mImageViews.end();)
+        for (std::unordered_map<std::string, ImageViewResource>::iterator it = mImageViews.begin(); it != mImageViews.end();)
         {
-            if (it->first.compare(0, prefix.size(), prefix) == 0)
+            if (it->second.imageName == name)
             {
-                vkDestroyImageView(mDevice.get(), it->second, nullptr);
+                vkDestroyImageView(mDevice.get(), it->second.vkImageView, nullptr);
                 it = mImageViews.erase(it);
             }
             else
@@ -374,10 +352,5 @@ namespace graphics
 
         memoryHeap.bindBufferMemory(category, buffer, alignedOffset);
         return { rawOffset, alignedOffset, allocationSize };
-    }
-
-    void ResourceManager::requireExists(const bool exists, const std::string& name, const char* kind)
-    {
-        HEX_ASSERT(exists, kind, " resource with ID ", name, " does not exist.");
     }
 }

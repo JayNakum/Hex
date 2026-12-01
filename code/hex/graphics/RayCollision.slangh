@@ -3,6 +3,12 @@
 #include "utility.slangh"
 #include "Ray.slangh"
 
+float3 sky_radiance(const float3 direction)
+{
+    const float a = 0.5f * (normalize(direction).y + 1.0f);
+    return (1.0f - a) * float3(1.0f, 1.0f, 1.0f) + a * float3(0.5f, 0.7f, 1.0f);
+}
+
 struct HitRecord
 {
     float3 point;

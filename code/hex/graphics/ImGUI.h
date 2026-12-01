@@ -46,23 +46,10 @@ namespace graphics
     class ImGuiPass : public RenderPass
     {
     public:
-        enum class Sampler
-        {
-            LinearClamp,
-            LinearRepeat,
-            LinearMirror,
-            NearestClamp,
-            NearestRepeat,
-            NearestMirror,
-            Count
-        };
-
         static void registerWindow(std::function<void()> callback);
 
         static void matrix(const char* label, mat4f& matrix);
         static void matrixInput(const char* label, mat4f& matrix);
-
-        static VkSampler getSampler(const Sampler sampler);
 
         static ImGuiTextureBinding bind(const Device& device, VkSampler vkSampler, VkImage vkImage, const VkFormat vkFormat, const ResourceState& currentState = ResourceStates::PixelShaderResource);
         static void unbind(const Device& device, ImGuiTextureBinding& binding);
@@ -88,15 +75,7 @@ namespace graphics
         void postRender(CommandContext&, const QueueFamilies&, ResourceManager&, FrameConstants) override {}
 
     private:
-        static VkSampler createSampler(const Device& device, const VkFilter vkFilter, const VkSamplerAddressMode vkAddressMode);
-
-    private:
         static std::mutex msCallbackMutex;
         static std::vector<std::function<void()>> msRenderCallbacks;
-
-        static ImGuiPass* msInstance;
-
-        const Device& mDevice;
-        std::array<VkSampler, static_cast<size_t>(Sampler::Count)> mSamplers;
     };
 }

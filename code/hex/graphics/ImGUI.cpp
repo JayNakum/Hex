@@ -70,7 +70,6 @@ namespace graphics
 
     std::mutex ImGuiPass::msCallbackMutex;
     std::vector<std::function<void()>> ImGuiPass::msRenderCallbacks;
-    ImGuiPass* ImGuiPass::msInstance = nullptr;
 
     void ImGuiPass::registerWindow(std::function<void()> callback)
     {
@@ -118,35 +117,7 @@ namespace graphics
         }
     }
 
-    VkSampler ImGuiPass::createSampler(const Device& device, const VkFilter vkFilter, const VkSamplerAddressMode vkAddressMode)
-    {
-        VkSamplerCreateInfo samplerCreateInfo{};
-        samplerCreateInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        samplerCreateInfo.magFilter = vkFilter;
-        samplerCreateInfo.minFilter = vkFilter;
-        samplerCreateInfo.mipmapMode = (vkFilter == VK_FILTER_LINEAR) ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-        samplerCreateInfo.addressModeU = vkAddressMode;
-        samplerCreateInfo.addressModeV = vkAddressMode;
-        samplerCreateInfo.addressModeW = vkAddressMode;
-        samplerCreateInfo.minLod = 0.0f;
-        samplerCreateInfo.maxLod = VK_LOD_CLAMP_NONE;
-        samplerCreateInfo.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
-
-        VkSampler vkSampler = VK_NULL_HANDLE;
-        HEX_ASSERT(vkCreateSampler(device.get(), &samplerCreateInfo, nullptr, &vkSampler) == VK_SUCCESS);
-
-        return vkSampler;
-    }
-
-    VkSampler ImGuiPass::getSampler(const Sampler sampler)
-    {
-        HEX_ASSERT(msInstance != nullptr, "ImGuiPass instance is not alive.");
-        return msInstance->mSamplers[static_cast<size_t>(sampler)];
-    }
-
     ImGuiPass::ImGuiPass(const Instance& instance, const PhysicalDevice& physicalDevice, const Device& device, VkQueue vkQueueGraphics, const uint32_t graphicsFamilyIndex, const VkFormat vkFormatColor, const uint32_t imageCount, GLFWwindow* glfwWindow)
-        : mDevice{ device }
-        , mSamplers{}
     {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -267,25 +238,10 @@ namespace graphics
 
         ImGui_ImplVulkan_Init(&initInfo);
 
-        mSamplers[static_cast<size_t>(Sampler::LinearClamp)] = createSampler(device, VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-        mSamplers[static_cast<size_t>(Sampler::LinearRepeat)] = createSampler(device, VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT);
-        mSamplers[static_cast<size_t>(Sampler::LinearMirror)] = createSampler(device, VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT);
-        mSamplers[static_cast<size_t>(Sampler::NearestClamp)] = createSampler(device, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-        mSamplers[static_cast<size_t>(Sampler::NearestRepeat)] = createSampler(device, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_REPEAT);
-        mSamplers[static_cast<size_t>(Sampler::NearestMirror)] = createSampler(device, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT);
-
-        msInstance = this;
     }
 
     ImGuiPass::~ImGuiPass()
     {
-        msInstance = nullptr;
-
-        for (const VkSampler vkSampler : mSamplers)
-        {
-            vkDestroySampler(mDevice.get(), vkSampler, nullptr);
-        }
-
         ImGui_ImplVulkan_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();

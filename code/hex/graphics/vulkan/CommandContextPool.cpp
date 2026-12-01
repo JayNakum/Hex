@@ -4,27 +4,26 @@
 
 namespace graphics
 {
-    CommandContextPool::CommandContextPool(const Device& device, const CommandContext::CreateInfo& createInfo, const size_t maxContexts)
+    CommandContextPool::CommandContextPool(const Device& device, const CommandContext::CreateInfo& createInfo, const uint32_t frameCount)
         : mDevice{ device }
         , mCreateInfo{ createInfo }
-        , mMaxContexts{ maxContexts }
-        , mPool{}
+        , mFrames(frameCount)
     {
     }
 
-    CommandContext& CommandContextPool::requestContext()
+    CommandContext& CommandContextPool::requestContext(const uint32_t frameIndex)
     {
-        for (CommandContext& context : mPool)
+        FrameContexts& frame = mFrames[frameIndex];
+        if (frame.used == frame.contexts.size())
         {
-            if (vkGetFenceStatus(mDevice.get(), context.getFence()) == VK_SUCCESS)
-            {
-                return context;
-            }
+            frame.contexts.emplace_back(mDevice, mCreateInfo);
         }
 
-        HEX_ASSERT(mPool.size() < mMaxContexts, "CommandContextPool exhausted its budget of ", mMaxContexts, " contexts.");
+        return frame.contexts[frame.used++];
+    }
 
-        mPool.emplace_back(mDevice, mCreateInfo);
-        return mPool.back();
+    void CommandContextPool::reset(const uint32_t frameIndex)
+    {
+        mFrames[frameIndex].used = 0;
     }
 }

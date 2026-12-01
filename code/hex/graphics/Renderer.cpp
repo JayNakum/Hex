@@ -20,6 +20,25 @@ namespace graphics
             return vkSemaphore;
         }
 
+        VkFence createSignaledFence(const Device& device)
+        {
+            VkFenceCreateInfo vkFenceCreateInfo{};
+            vkFenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            vkFenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+
+            VkFence vkFence = VK_NULL_HANDLE;
+            const VkResult vkResult = vkCreateFence(device.get(), &vkFenceCreateInfo, nullptr, &vkFence);
+            HEX_ASSERT(vkResult == VK_SUCCESS, "Failed to create VkFence. ", utility::translateErrorCode(vkResult).c_str());
+
+            return vkFence;
+        }
+
+        void resetFence(const Device& device, VkFence vkFence)
+        {
+            const VkResult vkResult = vkResetFences(device.get(), 1, &vkFence);
+            HEX_ASSERT(vkResult == VK_SUCCESS, "Failed to reset VkFence. ", utility::translateErrorCode(vkResult).c_str());
+        }
+
         VkQueue getDeviceQueue(const Device& device, const uint32_t familyIndex, const uint32_t queueIndex)
         {
             VkQueue vkQueue = VK_NULL_HANDLE;
@@ -102,10 +121,11 @@ namespace graphics
             std::unordered_set<uint32_t>{ mQueueFamilies.graphics },
             mWindow.getDescription().width,
             mWindow.getDescription().height } }
-        , mGraphicsContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.graphics } }
-        , mComputeContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.compute } }
-        , mCopyContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.copy } }
+        , mGraphicsContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.graphics }, FRAMES_IN_FLIGHT }
+        , mComputeContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.compute }, FRAMES_IN_FLIGHT }
+        , mCopyContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.copy }, FRAMES_IN_FLIGHT }
         , mRayTracingPass{ mDevice, mResourceManager }
+        , mUnderWaterPass{ mDevice, mResourceManager }
         , mPresentPass{ mDevice, mResourceManager, mSwapchain->getFormat() }
         , mImGuiPass{ mInstance, mPhysicalDevice, mDevice, mVkQueueGraphics, mQueueFamilies.graphics, mSwapchain->getFormat(), static_cast<uint32_t>(mSwapchain->getImageCount()), mWindow.get() }
         , mVkSemaphoresComputeFinished{}
@@ -126,6 +146,10 @@ namespace graphics
             mVkSemaphoresComputeFinished[i] = createSemaphore(mDevice);
             mVkSemaphoresGraphicsReadDone[i] = createSemaphore(mDevice);
             mVkSemaphoresCopyFinished[i] = createSemaphore(mDevice);
+
+            mVkFencesGraphics[i] = createSignaledFence(mDevice);
+            mVkFencesCompute[i] = createSignaledFence(mDevice);
+            mVkFencesCopy[i] = createSignaledFence(mDevice);
         }
     }
 
@@ -134,11 +158,16 @@ namespace graphics
         mDevice.waitIdle();
 
         mRayTracingPass.freeGPUUploadData(mResourceManager);
+        mUnderWaterPass.freeGPUUploadData(mResourceManager);
 
         ShaderInput::clearPipelineLayoutCache();
 
         for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; ++i)
         {
+            vkDestroyFence(mDevice.get(), mVkFencesCopy[i], nullptr);
+            vkDestroyFence(mDevice.get(), mVkFencesCompute[i], nullptr);
+            vkDestroyFence(mDevice.get(), mVkFencesGraphics[i], nullptr);
+
             vkDestroySemaphore(mDevice.get(), mVkSemaphoresCopyFinished[i], nullptr);
             vkDestroySemaphore(mDevice.get(), mVkSemaphoresGraphicsReadDone[i], nullptr);
             vkDestroySemaphore(mDevice.get(), mVkSemaphoresComputeFinished[i], nullptr);
@@ -167,30 +196,54 @@ namespace graphics
         waitForFence(mVkFencesCompute[frame.index]);
         waitForFence(mVkFencesCopy[frame.index]);
 
+        mGraphicsContextPool.reset(frame.index);
+        mComputeContextPool.reset(frame.index);
+        mCopyContextPool.reset(frame.index);
+
+        std::vector<VkCommandBufferSubmitInfo> copySubmitInfos;
+
         if (mRayTracingPass.needsCopyDataToGPU())
         {
-            CommandContext& copyContext = mCopyContextPool.requestContext();
-            mVkFencesCopy[frame.index] = copyContext.getFence();
-            copyContext.reset();
+            CommandContext& rayTracingPassCopyContext = mCopyContextPool.requestContext(frame.index);
+            rayTracingPassCopyContext.reset();
 
-            mRayTracingPass.copyDataToGPU(copyContext, mQueueFamilies, mResourceManager);
+            mRayTracingPass.copyDataToGPU(rayTracingPassCopyContext, mQueueFamilies, mResourceManager);
 
-            submitCopy(frame, { copyContext.finish() });
+            copySubmitInfos.push_back(rayTracingPassCopyContext.finish());
         }
 
-        CommandContext& rayTracingPassComputeContext = mComputeContextPool.requestContext();
-        mVkFencesCompute[frame.index] = rayTracingPassComputeContext.getFence();
+        if (mUnderWaterPass.needsCopyDataToGPU())
+        {
+            CommandContext& underWaterPassCopyContext = mCopyContextPool.requestContext(frame.index);
+            underWaterPassCopyContext.reset();
+
+            mUnderWaterPass.copyDataToGPU(underWaterPassCopyContext, mQueueFamilies, mResourceManager);
+
+            copySubmitInfos.push_back(underWaterPassCopyContext.finish());
+        }
+
+        if (!copySubmitInfos.empty())
+        {
+            submitCopy(frame, copySubmitInfos);
+        }
+
+        CommandContext& rayTracingPassComputeContext = mComputeContextPool.requestContext(frame.index);
         rayTracingPassComputeContext.reset();
 
         mRayTracingPass.preDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
         mRayTracingPass.dispatch(rayTracingPassComputeContext, mResourceManager, frame);
         mRayTracingPass.postDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
 
-        submitCompute(frame, { rayTracingPassComputeContext.finish() });
+        CommandContext& underWaterPassComputeContext = mComputeContextPool.requestContext(frame.index);
+        underWaterPassComputeContext.reset();
 
-        CommandContext& presentPassGraphicsContext = mGraphicsContextPool.requestContext();
-        mVkFencesGraphics[frame.index] = presentPassGraphicsContext.getFence();
-        mVkFencesImagesInFlight[backBuffer.imageIndex] = presentPassGraphicsContext.getFence();
+        mUnderWaterPass.preDispatch(underWaterPassComputeContext, mQueueFamilies, mResourceManager, frame);
+        mUnderWaterPass.dispatch(underWaterPassComputeContext, mResourceManager, frame);
+        mUnderWaterPass.postDispatch(underWaterPassComputeContext, mQueueFamilies, mResourceManager, frame);
+
+        submitCompute(frame, { rayTracingPassComputeContext.finish(), underWaterPassComputeContext.finish() });
+
+        CommandContext& presentPassGraphicsContext = mGraphicsContextPool.requestContext(frame.index);
         presentPassGraphicsContext.reset();
 
         presentPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::Undefined, ResourceStates::RenderTarget);
@@ -207,6 +260,7 @@ namespace graphics
 
         presentPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::RenderTarget, ResourceStates::Present);
 
+        mVkFencesImagesInFlight[backBuffer.imageIndex] = mVkFencesGraphics[frame.index];
         submitGraphics(frame, backBuffer, { presentPassGraphicsContext.finish() });
 
         if (!mSwapchain->present(mVkQueueGraphics, backBuffer))
@@ -259,6 +313,8 @@ namespace graphics
 
     void Renderer::submitCopy(FrameConstants frame, const std::vector<VkCommandBufferSubmitInfo>& commandBufferSubmitInfos)
     {
+        resetFence(mDevice, mVkFencesCopy[frame.index]);
+
         std::array<VkSemaphoreSubmitInfo, FRAMES_IN_FLIGHT> vkSemaphoreSubmitInfosSignalCopy{};
         for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; ++i)
         {
@@ -273,6 +329,8 @@ namespace graphics
 
     void Renderer::submitCompute(FrameConstants frame, const std::vector<VkCommandBufferSubmitInfo>& commandBufferSubmitInfos)
     {
+        resetFence(mDevice, mVkFencesCompute[frame.index]);
+
         std::vector<VkSemaphoreSubmitInfo> vkSemaphoreSubmitInfosWaitCompute;
         if (mHasGraphicsReadPending[frame.index])
         {
@@ -302,6 +360,8 @@ namespace graphics
 
     void Renderer::submitGraphics(FrameConstants frame, const Swapchain::BackBuffer& backBuffer, const std::vector<VkCommandBufferSubmitInfo>& commandBufferSubmitInfos)
     {
+        resetFence(mDevice, mVkFencesGraphics[frame.index]);
+
         std::vector<VkSemaphoreSubmitInfo> vkSemaphoreSubmitInfosWaitGraphics(2);
         vkSemaphoreSubmitInfosWaitGraphics[0].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
         vkSemaphoreSubmitInfosWaitGraphics[0].semaphore = backBuffer.imageAvailable;

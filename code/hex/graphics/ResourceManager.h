@@ -55,17 +55,13 @@ namespace graphics
 
         // Images
         const VkImage& createRenderTexture(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage, const MemoryHeap::ResourceCategory category);
-        const VkImage& createDepthTexture(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format = VK_FORMAT_D32_SFLOAT, const MemoryHeap::ResourceCategory category = MemoryHeap::ResourceCategory::RenderTargetData);
-        const VkImage& recreateRenderTexture(const std::string& name, const uint32_t width, const uint32_t height);
         void releaseImage(const std::string& name);
 
-        VkImage& getImage(const std::string& name);
         const VkImage& getImage(const std::string& name) const;
         VkExtent2D getExtent(const std::string& name) const;
 
         VkImageView createImageView(const std::string& name, const ImageViewCreateInfo& viewInfo, const std::string& alias);
         VkImageView getImageView(const std::string& name, const std::string& alias = "") const;
-        void destroyImageView(const std::string& name, const std::string& alias = "");
 
         void registerImageView(const std::string& name, VkImageView vkImageView, const VkExtent2D& vkExtent2D);
 
@@ -73,7 +69,6 @@ namespace graphics
         VkBuffer& createBuffer(const std::string& name, const BufferCreateInfo& createInfo, const MemoryHeap::ResourceCategory category);
         void releaseBuffer(const std::string& name);
 
-        VkBuffer& getBuffer(const std::string& name);
         const VkBuffer& getBuffer(const std::string& name) const;
         void writeBuffer(const std::string& name, const void* data, const uint64_t size, const uint64_t offset = 0) const;
 
@@ -85,16 +80,12 @@ namespace graphics
         VkSampler createSampler(const std::string& name, const SamplerCreateInfo& createInfo);
         VkSampler getSampler(const std::string& name) const;
 
-        inline MemoryHeap& memoryHeap() { return mMemoryHeap; }
-        inline DescriptorPool& descriptorAllocator() { return mDescriptorPool; }
-
     private:
         struct ImageResource
         {
             VkImage vkImage;
             VkFormat vkFormat;
             VkExtent2D vkExtent2D;
-            VkImageUsageFlags vkImageUsageFlags;
             VkImageAspectFlags vkImageAspectFlags;
             MemoryHeap::ResourceCategory category;
             uint64_t allocationOffset;
@@ -107,6 +98,12 @@ namespace graphics
             MemoryHeap::ResourceCategory category;
             uint64_t allocationOffset;
             uint64_t allocationSize;
+        };
+
+        struct ImageViewResource
+        {
+            VkImageView vkImageView;
+            std::string imageName;
         };
 
         struct ExternalImage
@@ -123,23 +120,21 @@ namespace graphics
         };
 
         static constexpr std::array<VkDescriptorPoolSize, 4> kDescriptorPoolSizes = { {
-            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 16 },
-            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 16 },
-            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 16 },
-            { VK_DESCRIPTOR_TYPE_SAMPLER, 16 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 32 },
+            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 32 },
+            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 32 },
+            { VK_DESCRIPTOR_TYPE_SAMPLER, 32 },
         } };
 
         const VkImage& createImageResource(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage, const MemoryHeap::ResourceCategory category, const VkImageAspectFlags aspect);
         static VkImageView buildImageView(const Device& device, const ImageResource& imageResource, const ImageViewCreateInfo& viewInfo);
-        static std::string buildImageViewKey(const std::string& name, const std::string& alias);
+        static const std::string& resolveViewAlias(const std::string& name, const std::string& alias);
         void destroyViewsForResource(const std::string& name);
 
         static VkImage createVkImage(const Device& device, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage);
         static VkBuffer createVkBuffer(const Device& device, const uint64_t byteSize, const VkBufferUsageFlags usage);
         static Allocation allocateAndBindImage(const Device& device, MemoryHeap& memoryHeap, const MemoryHeap::ResourceCategory category, const VkImage image);
         static Allocation allocateAndBindBuffer(const Device& device, MemoryHeap& memoryHeap, const MemoryHeap::ResourceCategory category, const VkBuffer buffer);
-
-        static void requireExists(const bool exists, const std::string& name, const char* kind);
 
     private:
         const Device& mDevice;
@@ -148,7 +143,7 @@ namespace graphics
         DescriptorPool mDescriptorPool;
 
         std::unordered_map<std::string, ImageResource> mImages;
-        std::unordered_map<std::string, VkImageView> mImageViews;
+        std::unordered_map<std::string, ImageViewResource> mImageViews;
         std::unordered_map<std::string, ExternalImage> mExternalImages;
         std::unordered_map<std::string, BufferResource> mBuffers;
         mutable std::unordered_map<std::string, ResourceTable> mResourceTables;

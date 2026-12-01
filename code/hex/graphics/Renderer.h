@@ -19,6 +19,7 @@
 #include "PassCore.h"
 
 #include "RayTracingPass.h"
+#include "UnderWaterPass.h"
 #include "PresentPass.h"
 #include "ImGUI.h"
 
@@ -74,6 +75,7 @@ namespace graphics
         CommandContextPool mCopyContextPool;
 
         RayTracingPass mRayTracingPass;
+        UnderWaterPass mUnderWaterPass;
         PresentPass mPresentPass;
         ImGuiPass mImGuiPass;
 

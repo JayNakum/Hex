@@ -1,11 +1,17 @@
 #pragma once
 
 #include "core/common.h"
-
 #include "maths/maths.h"
+
+#include "vulkan/vkCommon.h"
+
+#include "vulkan/ShaderInput.h"
+#include "vulkan/ResourceTable.h"
+#include "vulkan/Pipeline.h"
 
 namespace graphics
 {
+    class Device;
     class CommandContext;
 }
 
@@ -174,3 +180,5 @@ namespace graphics
         virtual void postDispatch(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame) = 0;
     };
 }
+
+#include "ImGUI.h"

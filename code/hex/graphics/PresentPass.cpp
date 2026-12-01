@@ -28,7 +28,7 @@ namespace graphics
 
     ResourceTable::Layout PresentPass::buildSourceTableLayout(ResourceManager& resourceManager)
     {
-        const VkSampler vkSamplerLinearClamp = resourceManager.createSampler("Sampler_LinearClamp", ResourceManager::SamplerCreateInfo{});
+        const VkSampler vkSamplerLinearClamp = resourceManager.getSampler("Sampler_LinearClamp");
 
         ResourceTable::Layout layout{};
         layout.vkShaderStageFlagsVisibility = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -108,25 +108,30 @@ namespace graphics
                 frameResourceID("CB_BlitParams_Present_RenderPass", frameIndex),
                 ResourceManager::BufferCreateInfo{ sizeof(BlitParams), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT },
                 MemoryHeap::ResourceCategory::UploadPersistentData);
+
+            resourceManager.createImageView(
+                frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frameIndex),
+                ResourceManager::ImageViewCreateInfo{},
+                frameResourceID("SR_SceneColor_Present_RenderPass", frameIndex));
         }
     }
 
     void PresentPass::preRender(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame)
     {
-        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index));
+        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frame.index));
         context.transitionBarrier(vkImageSceneColor, ResourceStates::UnorderedAccess, ResourceStates::PixelShaderResource, VK_IMAGE_ASPECT_COLOR_BIT, queueFamilies.compute, queueFamilies.graphics);
     }
 
     void PresentPass::postRender(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame)
     {
-        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index));
+        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frame.index));
         context.transitionBarrier(vkImageSceneColor, ResourceStates::PixelShaderResource, ResourceStates::UnorderedAccess, VK_IMAGE_ASPECT_COLOR_BIT, queueFamilies.graphics, queueFamilies.compute);
     }
 
     void PresentPass::render(CommandContext& context, const ResourceManager& resourceManager, FrameConstants frame)
     {
-        const std::string sourceName = frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index);
-        const VkImageView vkImageViewSource = resourceManager.getImageView(sourceName, "SR_SceneColor");
+        const std::string sourceName = frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frame.index);
+        const VkImageView vkImageViewSource = resourceManager.getImageView(sourceName, frameResourceID("SR_SceneColor_Present_RenderPass", frame.index));
         const VkExtent2D vkExtent2DSource = resourceManager.getExtent(sourceName);
 
         const VkImageView vkImageViewTarget = resourceManager.getImageView("RT_BackBuffer_Renderer");

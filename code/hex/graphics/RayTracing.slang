@@ -21,14 +21,16 @@ struct RayTracingParams
     uint32_t randomSeed;
     uint32_t samplesPerPixel;
 
-    float quadZ;
-
     const uint _pad5;
+    const uint _pad6;
 };
+
+static const float RAY_MISS_DISTANCE = 10000.0f;
 
 ConstantBuffer<PassConstants> passConstants;
 ConstantBuffer<RayTracingParams> rayTracingParams;
 RWTexture2D<float4> outputImage;
+RWTexture2D<float> depthImage;
 
 static const uint SPHERE_COUNT = 2;
 static const Sphere SCENE_SPHERES[SPHERE_COUNT] = {
@@ -40,20 +42,19 @@ bool hit(in const Ray ray, in Interval rayT, out HitRecord hitRecord, inout floa
     HitRecord tempRec;
     bool hitAnything = false;
 
-    Quad checkerQuad = make_quad(
-        float3(-0.5f, -0.5f, -rayTracingParams.quadZ),
-        float3(1.0f, 0.0f, 0.0f),
-        float3(0.0f, 1.0f, 0.0f)
-    );
+    float closestSoFar = rayT.max;
+    [unroll]
+    for (uint i = 0; i < SPHERE_COUNT; ++i)
+    {
+        if (hit(SCENE_SPHERES[i], ray, { rayT.min, closestSoFar }, tempRec))
+        {
+            hitAnything = true;
+            closestSoFar = tempRec.t;
+            hitRecord = tempRec;
+        }
+    }
 
-    return hit(checkerQuad, ray, rayT, hitRecord, hitUV);
-}
-
-float3 checkerboard_8x8(in const float2 uv)
-{
-    const int2 tile = int2(floor(uv * 8.0f));
-    const bool isEven = ((tile.x + tile.y) & 1) == 0;
-    return isEven ? float3(1.0f, 1.0f, 1.0f) : float3(0.0f, 0.0f, 0.0f);
+    return hitAnything;
 }
 
 float2 sample_square(inout uint randomNumberState)
@@ -80,27 +81,19 @@ Ray ray_get(in const uint2 pixel, inout uint randomNumberState)
     return r;
 }
 
-float3 ray_color(in const Ray ray)
+float3 ray_color(in const Ray ray, in const bool didHit, in const HitRecord hitRecord)
 {
-    HitRecord hitRecord;
-    float2 uv;
-    Quad checkerQuad = make_quad(
-        float3(-0.5f, -0.5f, -rayTracingParams.quadZ),
-        float3(1.0f, 0.0f, 0.0f),
-        float3(0.0f, 1.0f, 0.0f)
-    );
-
-    const bool didHit = hit(checkerQuad, ray, { 0.0f, INFINITY }, hitRecord, uv);
-
     if (didHit)
     {
-        return checkerboard_8x8(uv);
+        return hitRecord.normal;
     }
 
-    // Sky blue gradient
-    const float3 unit_direction = normalize(ray.direction);
-    const float a = 0.5f * (unit_direction.y + 1.0f);
-    return (1.0f - a) * float3(1.0f, 1.0f, 1.0f) + a * float3(0.5f, 0.7f, 1.0f);
+    return sky_radiance(ray.direction);
+}
+
+float ray_depth(in const Ray ray, in const bool didHit, in const HitRecord hitRecord)
+{
+    return didHit ? hitRecord.t * length(ray.direction) : RAY_MISS_DISTANCE;
 }
 
 [shader("compute")]
@@ -123,13 +116,24 @@ void computeMain(
     pcg_hash(randomNumberState);
 
     float3 pixelColor = float3(0.0f);
+    float pixelDepth = 0.0f;
     [loop]
     for (uint sample = 0; sample < rayTracingParams.samplesPerPixel; ++sample)
     {
         Ray ray = ray_get(dtid.xy, randomNumberState);
-        pixelColor += ray_color(ray);
+
+        HitRecord hitRecord;
+        float2 uv;
+        const bool didHit = hit(ray, { 0.0f, INFINITY }, hitRecord, uv);
+
+        pixelColor += ray_color(ray, didHit, hitRecord);
+        pixelDepth += ray_depth(ray, didHit, hitRecord);
     }
 
-    pixelColor /= max(1.0f, float(rayTracingParams.samplesPerPixel));
+    const float sampleCount = max(1.0f, float(rayTracingParams.samplesPerPixel));
+    pixelColor /= sampleCount;
+    pixelDepth /= sampleCount;
+
     outputImage[dtid.xy] = float4(saturate(pixelColor), 1.0f);
+    depthImage[dtid.xy] = pixelDepth;
 }
