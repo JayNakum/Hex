@@ -264,7 +264,7 @@ namespace graphics
         ImGui::Begin("Hex", nullptr, ImGuiWindowFlags_None);
         ImGui::DockSpace(dockspaceId);
 
-        
+
         ImGui::Begin("Home");
 
         const ImVec2 logoSize = drawPixelText(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), "0xHex", 3.0f, IM_COL32(26, 163, 250, 255));

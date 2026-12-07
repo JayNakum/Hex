@@ -110,7 +110,7 @@ namespace graphics
                 MemoryHeap::ResourceCategory::UploadPersistentData);
 
             resourceManager.createImageView(
-                frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frameIndex),
+                frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frameIndex),
                 ResourceManager::ImageViewCreateInfo{},
                 frameResourceID("SR_SceneColor_Present_RenderPass", frameIndex));
         }
@@ -118,19 +118,19 @@ namespace graphics
 
     void PresentPass::preRender(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame)
     {
-        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frame.index));
+        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index));
         context.transitionBarrier(vkImageSceneColor, ResourceStates::UnorderedAccess, ResourceStates::PixelShaderResource, VK_IMAGE_ASPECT_COLOR_BIT, queueFamilies.compute, queueFamilies.graphics);
     }
 
     void PresentPass::postRender(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame)
     {
-        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frame.index));
+        const VkImage vkImageSceneColor = resourceManager.getImage(frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index));
         context.transitionBarrier(vkImageSceneColor, ResourceStates::PixelShaderResource, ResourceStates::UnorderedAccess, VK_IMAGE_ASPECT_COLOR_BIT, queueFamilies.graphics, queueFamilies.compute);
     }
 
     void PresentPass::render(CommandContext& context, const ResourceManager& resourceManager, FrameConstants frame)
     {
-        const std::string sourceName = frameResourceID("UA_SceneColor_UnderWater_DispatchPass", frame.index);
+        const std::string sourceName = frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index);
         const VkImageView vkImageViewSource = resourceManager.getImageView(sourceName, frameResourceID("SR_SceneColor_Present_RenderPass", frame.index));
         const VkExtent2D vkExtent2DSource = resourceManager.getExtent(sourceName);
 

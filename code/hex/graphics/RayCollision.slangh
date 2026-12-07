@@ -38,7 +38,8 @@ bool hit(in const Sphere sphere, in const Ray ray, in const Interval rayT, out H
     const float discriminant = h*h - a*c;
 
     if (discriminant < 0.0f)
-	{
+    {
+        hitRecord = {};
         return false;
     }
 
@@ -50,6 +51,7 @@ bool hit(in const Sphere sphere, in const Ray ray, in const Interval rayT, out H
         root = (h + sqrtD) / a;
         if (!interval_surrounds(rayT, root))
         {
+            hitRecord = {};
             return false;
         }
     }
@@ -88,12 +90,16 @@ bool hit(in const Quad quad, in const Ray ray, in const Interval rayT, out HitRe
     const float denom = dot(quad.normal, ray.direction);
     if (abs(denom) < 1e-6f)
     {
+        hitRecord = {};
+        uv = float2(0.0f, 0.0f);
         return false;
     }
 
     const float t = dot(quad.Q - ray.origin, quad.normal) / denom;
     if (!interval_surrounds(rayT, t))
     {
+        hitRecord = {};
+        uv = float2(0.0f, 0.0f);
         return false;
     }
 
@@ -105,6 +111,8 @@ bool hit(in const Quad quad, in const Ray ray, in const Interval rayT, out HitRe
 
     if (alpha < 0.0f || alpha > 1.0f || beta < 0.0f || beta > 1.0f)
     {
+        hitRecord = {};
+        uv = float2(0.0f, 0.0f);
         return false;
     }
 

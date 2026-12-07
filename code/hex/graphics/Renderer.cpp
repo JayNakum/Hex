@@ -125,7 +125,6 @@ namespace graphics
         , mComputeContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.compute }, FRAMES_IN_FLIGHT }
         , mCopyContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.copy }, FRAMES_IN_FLIGHT }
         , mRayTracingPass{ mDevice, mResourceManager }
-        , mUnderWaterPass{ mDevice, mResourceManager }
         , mPresentPass{ mDevice, mResourceManager, mSwapchain->getFormat() }
         , mImGuiPass{ mInstance, mPhysicalDevice, mDevice, mVkQueueGraphics, mQueueFamilies.graphics, mSwapchain->getFormat(), static_cast<uint32_t>(mSwapchain->getImageCount()), mWindow.get() }
         , mVkSemaphoresComputeFinished{}
@@ -158,7 +157,6 @@ namespace graphics
         mDevice.waitIdle();
 
         mRayTracingPass.freeGPUUploadData(mResourceManager);
-        mUnderWaterPass.freeGPUUploadData(mResourceManager);
 
         ShaderInput::clearPipelineLayoutCache();
 
@@ -212,16 +210,6 @@ namespace graphics
             copySubmitInfos.push_back(rayTracingPassCopyContext.finish());
         }
 
-        if (mUnderWaterPass.needsCopyDataToGPU())
-        {
-            CommandContext& underWaterPassCopyContext = mCopyContextPool.requestContext(frame.index);
-            underWaterPassCopyContext.reset();
-
-            mUnderWaterPass.copyDataToGPU(underWaterPassCopyContext, mQueueFamilies, mResourceManager);
-
-            copySubmitInfos.push_back(underWaterPassCopyContext.finish());
-        }
-
         if (!copySubmitInfos.empty())
         {
             submitCopy(frame, copySubmitInfos);
@@ -234,14 +222,7 @@ namespace graphics
         mRayTracingPass.dispatch(rayTracingPassComputeContext, mResourceManager, frame);
         mRayTracingPass.postDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
 
-        CommandContext& underWaterPassComputeContext = mComputeContextPool.requestContext(frame.index);
-        underWaterPassComputeContext.reset();
-
-        mUnderWaterPass.preDispatch(underWaterPassComputeContext, mQueueFamilies, mResourceManager, frame);
-        mUnderWaterPass.dispatch(underWaterPassComputeContext, mResourceManager, frame);
-        mUnderWaterPass.postDispatch(underWaterPassComputeContext, mQueueFamilies, mResourceManager, frame);
-
-        submitCompute(frame, { rayTracingPassComputeContext.finish(), underWaterPassComputeContext.finish() });
+        submitCompute(frame, { rayTracingPassComputeContext.finish() });
 
         CommandContext& presentPassGraphicsContext = mGraphicsContextPool.requestContext(frame.index);
         presentPassGraphicsContext.reset();

@@ -29,7 +29,8 @@ static const float RAY_MISS_DISTANCE = 10000.0f;
 
 ConstantBuffer<PassConstants> passConstants;
 ConstantBuffer<RayTracingParams> rayTracingParams;
-RWTexture2D<float4> outputImage;
+RWTexture2D<float4> albedoImage;
+RWTexture2D<float4> normalImage;
 RWTexture2D<float> depthImage;
 
 static const uint SPHERE_COUNT = 2;
@@ -134,6 +135,6 @@ void computeMain(
     pixelColor /= sampleCount;
     pixelDepth /= sampleCount;
 
-    outputImage[dtid.xy] = float4(saturate(pixelColor), 1.0f);
+    albedoImage[dtid.xy] = float4(saturate(pixelColor), 1.0f);
     depthImage[dtid.xy] = pixelDepth;
 }
