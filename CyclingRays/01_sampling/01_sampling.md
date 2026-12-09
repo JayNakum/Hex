@@ -52,6 +52,14 @@ The reason why we went through all these seemingly unrelated theory, is because 
 ![far checkerboard quad with more samples](./4.png)
 
 ## How does it work in code?
-To understand this deeper at how cycles implements samples in code, we first need to understand the basic flow. In the checkerboard demo, this is how the compute shader is implemented. The compute shader runs for each pixel of the image and the `ray_color` is called for each ***sample***.
+To understand this deeper at how cycles implements samples in code, we first need to understand the basic flow. In the checkerboard demo, this is how the compute shader is implemented. The compute shader runs for each pixel of the image and the `ray_color` is called for each ***sample***. The `ray_color` casts a ray and does a collision check on the quad. If the ray hits the quad, we sample the 8x8 checkerboard else we draw the sky color.
 
 ![samples implementation](./5.excalidraw.png)
+
+The `samples` specified in blender's UI is provided via the host application in `SessionParams` to Cycles. When the `Session::thread_run()` function executes, it calls the `Session::run_main_render_loop()` via `Session::thread_render()` function. The render loop is the core of the renderer, which runs in a loop until the render is finished or canceled. When the `Session` object is created, it internally creates a `PathTrace` object. The render loop requests a `RenderWork` from the `RenderScheduler` in `Session::run_update_for_next_iteration()` and provides the work to the `PathTrace::render()` for the path tracing. The RenderWork contains our number of samples. 
+Before requesting a render work, the session sets the parameter info to the render scheduler via the `RenderScheduler::set_sample_params()`. Along with the number of samples, the session also passes the sample subset info (the settings that you find in the Properties >> Render >> Sampling >> Advanced >> Sample Subset). 
+The `RenderScheduler::set_sample_params()` function ensures that the number of samples that the renderer uses is less than the `Integrator::MAX_SAMPLES` and is within the subset (if the subset feature is used) and it stores the sample count in `num_samples_`. The MAX_SAMPLES value is $2^{24} = 16777216$ beyond which precision issues might happen for sampling patterns. The render scheduler maintains an internal state of the number of samples for which the rendering is finished in a variable called `state_.num_rendered_samples`.
+
+To request a render work, session calls `RenderScheduler::get_render_work()`. The render schedueler sets the `start_sample`, `num_samples` and `sample_offset` for the render work that is provided for path tracing.
+The `start_sample` is calculated simply by doing `sample_offset_ + state_.num_rendered_samples` and the `sample_offset_` is the same session parameter value.
+For the `num_samples` the scheduler takes care of many things. It always starts with `num_samples = 1` which gives instant feedback on screen. Then 

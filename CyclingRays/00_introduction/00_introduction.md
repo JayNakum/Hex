@@ -3,11 +3,11 @@
 ![my artwork](https://i.pinimg.com/736x/fa/6a/eb/fa6aeb92c7dc2abe683b90f82cad8324.jpg)
 
 While preparing for a game jam, I opened [Blender](https://www.blender.org/) for the second time in my life. Since then, 3D has become one of my favourite hobbies. This work perfectly scratches my itch for doing something creative, that is difficult, looks pretty, is related to photography and involves heavy use of computers.  
-Even though my passion lies in prorgamming, I have always had massive respect and love for making art.
+Even though my passion lies in programming, I have always had massive respect and love for making art.
 
-However, spending all this time as an artist, I saw that there is usually a massively overlooked understanding gap between how these softwares operate internally and how the artists are using them. Having a deeper knowledge about the them can be very beneficial and helps reduce unnecessary iterations that could have been avoided from the beginning by taking a little peek under the hood.  
-In my profession as a rendering programmer, the aim has always been to give maximum control to the designers and artists of our project and we design the tech with their needs and preferences in mind. But that is not possible in a public software like blender where millions of users have their own style of using. Even when the development team actively listens to their community's feedback and we all love the direction in which our favorite software is going, it will never be possible for them to design the tech that is centered around you and only you. This is where us, as users, need to learn and tweak our working preferences slightly to save time, save resources, avoid unnecessary headache and ultimately make the art that we love.  
-For every feature we are provided with hundereds of thousands of properties to tweak and almost always, we all just follow a tutorial online and then do a *trial and error* until we achieve our desired look. Instead the correct approach should be to really understand the working of each property. Doing so, saves a lot of iteration time and by giving the optimal values to the software we can save a ton of computations.
+However, spending all this time as an artist, I saw that there is usually a massively overlooked understanding gap between how these softwares operate internally and how the artists are using them. Having a deeper knowledge about them can be very beneficial and helps reduce unnecessary iterations that could have been avoided from the beginning by taking a little peek under the hood.  
+In my profession as a rendering programmer, the aim has always been to give maximum control to the designers and artists of our project and we design the tech with their needs and preferences in mind. But that is not possible in a public software like blender where millions of users have their own style of using. Even when the development team actively listens to their community's feedback and we all love the direction in which our favorite software is going, it will never be possible for them to design the tech that is centered around you and only you. This is where we, as users, need to learn and tweak our working preferences slightly to save time, save resources, avoid unnecessary headache and ultimately make the art that we love.  
+For every feature we are provided with hundreds of thousands of properties to tweak and almost always, we all just follow a tutorial online and then do a *trial and error* until we achieve our desired look. Instead the correct approach should be to really understand the working of each property. Doing so, saves a lot of iteration time and by giving the optimal values to the software we can save a ton of computations.
 
 Rendering is one such area where I personally have been very curious about each of the properties and settings. Mostly because this has been my domain for years but also because I have a very shitty PC and my scenes take forever to render. The tutorials that I found online always blasted me with *"set property_x to this and set property_y to that"* but following them was never a guaranteed save in my render times. We need to understand that all scenes are different and no one can ever give a generic solution that works for all. So I always wanted to dig into this so that I can get my renders quickly without compromising the quality or the creative vision of the artwork.
 
@@ -29,7 +29,7 @@ Each chapter focuses on all the settings that are understood by a common concept
 
 ## For Programmers
 As I mentioned earlier, I have also written custom C++ experiments throughout the book, I think it would be best to start by explaining the framework that I have designed to allow for such experiments. Artists can completely skip over this section.  
-I am calling this render engine Hex. It is written in C++ and uses [Vulkan](https://vulkan.org/) as the primary graphics API. For vulkan I am using [Vulkan Profiles](https://docs.vulkan.org/guide/latest/vulkan_profiles.html) to easily manage the features and extensions. And I am using [Volk](https://github.com/zeux/volk) for dynamically load entrypoints without linking vulkan loaders.  
+I am calling this render engine Hex. It is written in C++ and uses [Vulkan](https://vulkan.org/) as the primary graphics API. For vulkan I am using [Vulkan Profiles](https://docs.vulkan.org/guide/latest/vulkan_profiles.html) to easily manage the features and extensions. And I am using [Volk](https://github.com/zeux/volk) for dynamically loading entrypoints without linking vulkan loaders.  
 The rendering architecture is similar to my [d3d renderer Harmony](https://jaynakum.github.io/blog/5/GerstnerWaves#a-bit-about-harmony) with [memory management](https://jaynakum.github.io/blog/7/GPUMemoryManagement) and [shader input management](https://jaynakum.github.io/blog/7/GPUMemoryManagement) systems. However, since Vulkan is much more explicit by design, additional controls are provided to utilize it fully. This engine is designed with vulkan in mind only and hence does not include a separate API abstraction layer unlike Harmony. For example here, the command context directly makes vulkan calls. Following this simplified the code a little bit and allowed me to jump into ray tracing directly.  
 For shaders, I am using [Slang](https://shader-slang.org/) and currently the engine is setup to have one compute pass for ray tracing and one present pass that displays our image on swapchain.
 
@@ -40,14 +40,14 @@ This book is not a C++ path tracer tutorial but the aim is to understand the cor
 
 > [Ray tracing](https://developer.nvidia.com/discover/ray-tracing) is a rendering technique that can realistically simulate the lighting of a scene and its objects by rendering physically accurate reflections, refractions, shadows, and indirect lighting.
 
-In real world, the way a human eye sees, when the light rays from all the various sources bounces around the world objects and eventually reach our eye. Similarly, ray tracing is a physics accurate computer simulation of the same. In ray tracing, have *"n number of rays"* casted in *"some direction"* and we use them to calculate colors. 
+In real world, the way a human eye sees, when the light rays from all the various sources bounces around the world objects and eventually reach our eye. Similarly, ray tracing is a physics accurate computer simulation of the same. In ray tracing, *cast "n" rays* in *"some direction"* and we use them to calculate colors. 
 
 Imagine a scenario where there is a point light placed in your blender scene. A [point light](https://docs.blender.org/manual/en/latest/render/lights/light_object.html#point-light) is a point radiating the same amount of light in all directions.  
 Here you can image a strong point light placed outside the frame at top left such that it is casting these tree shadows.
 
 ![a tree scene with a point light](https://cdna.artstation.com/p/assets/images/images/100/658/932/large/jay-nakum-test3.webp?1783613626)
 
-Now if we were to take our real world simulation where the rays originate from light sources and hit reach the eye (camera in blender), we would quickly realise that most of the lightrays emitted from the source will go in the opposite direction and are highly unlikely to bounce such that they reach the camera and contribute to the image color.  
+Now if we were to take our real world simulation where the rays originate from light sources and reach the eye (camera in blender), we would quickly realise that most of the lightrays emitted from the source will go in the opposite direction and are highly unlikely to bounce such that they reach the camera and contribute to the image color.  
 Hence, in computer simulation, instead of casting rays from light sources to eye, we do the reverse, and we cast them from the camera. Doing so, we avoid a lot of unnecessary computation. But our results become ***highly dependent on the camera angle***.
 
 **#TODO: MOVE THIS TO THE LIGHT BOUNCES CHAPTER**  
@@ -55,7 +55,7 @@ Which is the reason why sometimes we see rendering artifacts. This usually happe
 
 ![pinhole camera](https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Pinhole-camera.svg/1920px-Pinhole-camera.svg.png)
 
-The light ray fundamentals are better understood via a [pinhole camera](https://en.wikipedia.org/wiki/Pinhole_camera). In a pinhole camera, the light rays passes through a tiny hole and we get an upside down image at the back where we would have placed a photosensitive material. Similar fundamentals are applied in our computer simulation, however since its all just code, instead of waiting for the rays to pass through a tiny hole and get an upside down image, we just capture the ray color ahead of the point. It will give the same results and we won't have to flip the image right-side-up.
+The light ray fundamentals are better understood via a [pinhole camera](https://en.wikipedia.org/wiki/Pinhole_camera). In a pinhole camera, the light rays pass through a tiny hole and we get an upside down image at the back where we would have placed a photosensitive material. Similar fundamentals are applied in our computer simulation, however since its all just code, instead of waiting for the rays to pass through a tiny hole and get an upside down image, we just capture the ray color ahead of the point. It will give the same results and we won't have to flip the image right-side-up.
 
 [![tracing rays from camera to light](https://d29g4g2dyqv443.cloudfront.net/sites/default/files/pictures/2018/RayTracing/ray-tracing-image-1.jpg)](https://developer.nvidia.com/discover/ray-tracing)
 
@@ -73,4 +73,24 @@ The renderer's architecture is divided into multiple modules, and the **Host App
 
 The next module is the **Session**. It is the root object created by the host application and owns all the data needed for rendering and also provides algorithm for top level render scheduling.
 
-The **Integrator** implements the ray tracing algorithms and it balances the work between multiple hardwares
+The **Integrator** implements the path tracing algorithms and coordinates the rendering workload across your hardware devices (whether you are rendering on a single GPU, a CPU, or both together). It decides how rays are generated, how many bounces they take, how lights are sampled, and when a pixel has gathered enough information to be considered noise-free.
+
+Supporting the Integrator are the core subsystems that hold, organize, and execute the render:
+
+**Scene** is Cycle's internal representation of your 3D world. Once the Host Application translates your Blender data, the Scene module holds all the meshes, hair curves, lights, cameras, and materials. It is also responsible for preparing materials (compiling your shader node graphs into instructions the renderer can execute) and managing the Film—the virtual sensor that collects ray colors and turns them into your final image passes.
+
+Before geometry can be ray traced, smooth surfaces need to be diced into actual triangles. The **Subd (sub division) module** handles adaptive subdivision and micro-polygon displacement, dynamically adding geometric detail closer to the camera while keeping distant objects lightweight.
+
+Checking every single ray against millions of triangles one by one would take forever. The **BVH (Bounding Volume Hierarchy) module** acts like a 3D spatial index-it wraps your scene geometry inside a hierarchy of nested bounding boxes. When a ray is cast, Cycles checks these boxes first, allowing it to skip huge chunks of empty space and test only the triangles directly in the ray's path.
+
+Different hardware speaks different languages. The **Device module** is a hardware abstraction layer that hides the differences between CPUs and GPUs from NVIDIA (CUDA/OptiX), AMD (HIP), Intel (oneAPI), and Apple (Metal). It handles copying your scene data into VRAM, launching work on the hardware, and bringing the rendered pixels back. This works as a unified abstraction that hides the device specific details from a higher level.
+
+If the other modules are the managers and logistics crew, the **Kernel** is the engine actually burning the fuel. It contains the low-level math routines that execute directly on your CPU or GPU cores, calculating ray-triangle intersections, evaluating how light bounces off a surface shader, and accumulating the final pixel colors.
+
+**Util module** is a foundational toolbox shared across every other module, providing common math helpers, multi-threading utilities, memory management, and data structures.
+
+### Putting It Together
+
+When you press F12 or switch your viewport to Rendered view, these modules pass the baton in a clear sequence: the *Host Application* translates your Blender scene into the *Scene* graph, *Subd* and *BVH* organize the geometry for fast ray lookups, the *Device* uploads that data to your CPU or GPU, and the *Session* tells the *Integrator* to start executing *Kernel* code until your image converges.
+
+Now that we know how a ray is cast and how Cycles is structured to handle it, we can start tweaking the controls. In the next chapter, we will look at the very first setting at the top of the Render Properties tab: ***Sampling***
