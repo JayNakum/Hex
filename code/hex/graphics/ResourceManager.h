@@ -6,6 +6,7 @@
 #include "vulkan/DescriptorPool.h"
 #include "vulkan/ResourceTable.h"
 
+
 namespace graphics
 {
     class Device;
@@ -55,6 +56,7 @@ namespace graphics
 
         // Images
         const VkImage& createRenderTexture(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage, const MemoryHeap::ResourceCategory category);
+        const VkImage& createDepthTexture(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage, const MemoryHeap::ResourceCategory category);
         void releaseImage(const std::string& name);
 
         const VkImage& getImage(const std::string& name) const;

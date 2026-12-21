@@ -19,6 +19,7 @@
 #include "PassCore.h"
 
 #include "RayTracingPass.h"
+#include "HairPass.h"
 #include "PresentPass.h"
 #include "ImGUI.h"
 
@@ -37,6 +38,8 @@ namespace graphics
         void render(FrameConstants frameConstants);
 
         void resize(const uint32_t width, const uint32_t height);
+
+        void addRenderObject(const RenderObject& renderObject);
 
     private:
         static Device createDevice(const Instance& instance, const PhysicalDevice& physicalDevice, const QueueFamilies& queueFamilies);
@@ -73,7 +76,8 @@ namespace graphics
         CommandContextPool mComputeContextPool;
         CommandContextPool mCopyContextPool;
 
-        RayTracingPass mRayTracingPass;
+        // RayTracingPass mRayTracingPass;
+        HairPass mHairPass;
         PresentPass mPresentPass;
         ImGuiPass mImGuiPass;
 
@@ -89,7 +93,5 @@ namespace graphics
         std::array<VkFence, FRAMES_IN_FLIGHT> mVkFencesCopy;
 
         std::vector<VkFence> mVkFencesImagesInFlight;
-
-        uint32_t mCurrentFrame;
     };
 }

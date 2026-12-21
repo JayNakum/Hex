@@ -2,6 +2,8 @@
 
 #include "core/common.h"
 
+#include "graphics/Mesh.h"
+
 #include "platform/Window.h"
 #include "platform/Inputs.h"
 #include "Timer.h"
@@ -19,7 +21,7 @@ namespace engine
         Engine(platform::Window& mainWindow);
         ~Engine();
 
-        inline static uint64_t getFrameIndex() { return msFrameIndex; }
+        inline static uint64_t getFrameNumber() { return msFrameNumber; }
 
         void run();
 
@@ -29,9 +31,10 @@ namespace engine
     private:
         platform::Window& mWindow;
         platform::Inputs mInputs;
+        graphics::MeshData mHairCardMesh;
         graphics::Renderer* mRenderer;
 
-        static uint64_t msFrameIndex;
+        static uint64_t msFrameNumber;
         Timer mFrameTimer;
     };
 }

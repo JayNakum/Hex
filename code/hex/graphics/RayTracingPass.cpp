@@ -191,7 +191,7 @@ namespace graphics
             resourceManager.writeBuffer(uploaderName, &params, sizeof(params));
             context.copyBuffer(resourceManager.getBuffer(uploaderName), resourceManager.getBuffer(destinationName), sizeof(params));
 
-            context.transitionBarrier(resourceManager.getBuffer(destinationName), ResourceStates::CopyDest, ResourceStates::ConstantBufferRead, queueFamilies.copy, queueFamilies.compute, sizeof(RayTracingPassData::Params));
+            context.transitionBarrier(resourceManager.getBuffer(destinationName), ResourceStates::CopyDest, ResourceStates::ComputeShaderConstantBuffer, queueFamilies.copy, queueFamilies.compute, sizeof(RayTracingPassData::Params));
             mParamsAcquirePending[frameIndex] = true;
         }
     }
@@ -215,7 +215,7 @@ namespace graphics
         if (mParamsAcquirePending[frame.index])
         {
             const std::string destinationName = frameResourceID("CB_RayTracingParams_RayTracing_DispatchPass", frame.index);
-            context.transitionBarrier(resourceManager.getBuffer(destinationName), ResourceStates::CopyDest, ResourceStates::ConstantBufferRead, queueFamilies.copy, queueFamilies.compute, sizeof(RayTracingPassData::Params));
+            context.transitionBarrier(resourceManager.getBuffer(destinationName), ResourceStates::CopyDest, ResourceStates::ComputeShaderConstantBuffer, queueFamilies.copy, queueFamilies.compute, sizeof(RayTracingPassData::Params));
             mParamsAcquirePending[frame.index] = false;
         }
     }

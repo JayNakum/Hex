@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 #include "core/common.h"
 #include "maths/maths.h"
 
@@ -32,17 +34,21 @@ namespace graphics
         float deltaTime = 0.0f;
         uint32_t width = 0;
         uint32_t height = 0;
+        uint64_t frameNumber = 0;
         uint32_t index = 0;
-        uint32_t _padding[3] = { 0x1deadb0b, 0x1deadb0b, 0x1deadb0b };
+        uint32_t _padding = 0x1deadb0b;
     };
+    static_assert(offsetof(FrameConstants, frameNumber) == 16, "FrameConstants must match FramePass.slangh");
+    static_assert(offsetof(FrameConstants, index) == 24, "FrameConstants must match FramePass.slangh");
+    static_assert(sizeof(FrameConstants) == 32, "FrameConstants must match FramePass.slangh");
 
     struct alignas(16) PassConstants
     {
         mat4f view;
         mat4f invView;
 
+        // With ENABLE_SIMD a vec3f is already 16 bytes, which matches float3 + padding in FramePass.slangh.
         vec3f eyePosition;
-        const uint32_t _passPadding0 = 0x1deadb0b;
 
         mat4f projection;
         mat4f invProjection;
@@ -59,6 +65,10 @@ namespace graphics
         vec2f invRenderTargetSize;
         const uint32_t _passPadding[5] = { 0x1deadb0b, 0x1deadb0b, 0x1deadb0b, 0x1deadb0b, 0x1deadb0b };
     };
+
+    static_assert(sizeof(vec3f) == 16, "PassConstants assumes a 16-byte vec3f to match the shader layout.");
+    static_assert(offsetof(PassConstants, projection) == 144, "PassConstants::projection must match FramePass.slangh.");
+    static_assert(offsetof(PassConstants, viewProjection) == 288, "PassConstants::viewProjection must match FramePass.slangh.");
 
     class PassData
     {

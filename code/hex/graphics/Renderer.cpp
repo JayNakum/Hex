@@ -124,7 +124,8 @@ namespace graphics
         , mGraphicsContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.graphics }, FRAMES_IN_FLIGHT }
         , mComputeContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.compute }, FRAMES_IN_FLIGHT }
         , mCopyContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.copy }, FRAMES_IN_FLIGHT }
-        , mRayTracingPass{ mDevice, mResourceManager }
+        // , mRayTracingPass{ mDevice, mResourceManager }
+        , mHairPass{ mDevice, mResourceManager }
         , mPresentPass{ mDevice, mResourceManager, mSwapchain->getFormat() }
         , mImGuiPass{ mInstance, mPhysicalDevice, mDevice, mVkQueueGraphics, mQueueFamilies.graphics, mSwapchain->getFormat(), static_cast<uint32_t>(mSwapchain->getImageCount()), mWindow.get() }
         , mVkSemaphoresComputeFinished{}
@@ -136,7 +137,6 @@ namespace graphics
         , mVkFencesCompute{}
         , mVkFencesCopy{}
         , mVkFencesImagesInFlight{ mSwapchain->getImageCount(), VK_NULL_HANDLE }
-        , mCurrentFrame{ 0 }
     {
         mResourceManager.registerImageView("RT_BackBuffer_Renderer", VK_NULL_HANDLE, mSwapchain->getExtent());
 
@@ -156,7 +156,8 @@ namespace graphics
     {
         mDevice.waitIdle();
 
-        mRayTracingPass.freeGPUUploadData(mResourceManager);
+        // mRayTracingPass.freeGPUUploadData(mResourceManager);
+        mHairPass.freeGPUUploadData(mResourceManager);
 
         ShaderInput::clearPipelineLayoutCache();
 
@@ -174,13 +175,26 @@ namespace graphics
         mSwapchain.reset();
     }
 
+    void Renderer::addRenderObject(const RenderObject& renderObject)
+    {
+        switch (renderObject.pass)
+        {
+        case RenderPassType::Hair:
+            mHairPass.addRenderObject(renderObject);
+            break;
+        default:
+            HEX_ASSERT(false, "Unsupported render pass type.");
+            break;
+        }
+    }
+
     void Renderer::update(const double /*timeStep*/)
     {
     }
 
     void Renderer::render(FrameConstants frame)
     {
-        frame.index = mCurrentFrame % FRAMES_IN_FLIGHT;
+        frame.index = frame.frameNumber % FRAMES_IN_FLIGHT;
 
         waitForFence(mVkFencesGraphics[frame.index]);
 
@@ -200,14 +214,24 @@ namespace graphics
 
         std::vector<VkCommandBufferSubmitInfo> copySubmitInfos;
 
-        if (mRayTracingPass.needsCopyDataToGPU())
+        // if (mRayTracingPass.needsCopyDataToGPU())
+        // {
+        //     CommandContext& rayTracingPassCopyContext = mCopyContextPool.requestContext(frame.index);
+        //     rayTracingPassCopyContext.reset();
+        //
+        //     mRayTracingPass.copyDataToGPU(rayTracingPassCopyContext, mQueueFamilies, mResourceManager);
+        //
+        //     copySubmitInfos.push_back(rayTracingPassCopyContext.finish());
+        // }
+
+        if (mHairPass.needsCopyDataToGPU())
         {
-            CommandContext& rayTracingPassCopyContext = mCopyContextPool.requestContext(frame.index);
-            rayTracingPassCopyContext.reset();
+            CommandContext& hairPassCopyContext = mCopyContextPool.requestContext(frame.index);
+            hairPassCopyContext.reset();
 
-            mRayTracingPass.copyDataToGPU(rayTracingPassCopyContext, mQueueFamilies, mResourceManager);
+            mHairPass.copyDataToGPU(hairPassCopyContext, mQueueFamilies, mResourceManager);
 
-            copySubmitInfos.push_back(rayTracingPassCopyContext.finish());
+            copySubmitInfos.push_back(hairPassCopyContext.finish());
         }
 
         if (!copySubmitInfos.empty())
@@ -215,17 +239,21 @@ namespace graphics
             submitCopy(frame, copySubmitInfos);
         }
 
-        CommandContext& rayTracingPassComputeContext = mComputeContextPool.requestContext(frame.index);
-        rayTracingPassComputeContext.reset();
-
-        mRayTracingPass.preDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
-        mRayTracingPass.dispatch(rayTracingPassComputeContext, mResourceManager, frame);
-        mRayTracingPass.postDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
-
-        submitCompute(frame, { rayTracingPassComputeContext.finish() });
+        // CommandContext& rayTracingPassComputeContext = mComputeContextPool.requestContext(frame.index);
+        // rayTracingPassComputeContext.reset();
+        //
+        // mRayTracingPass.preDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
+        // mRayTracingPass.dispatch(rayTracingPassComputeContext, mResourceManager, frame);
+        // mRayTracingPass.postDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
+        //
+        // submitCompute(frame, { rayTracingPassComputeContext.finish() });
 
         CommandContext& presentPassGraphicsContext = mGraphicsContextPool.requestContext(frame.index);
         presentPassGraphicsContext.reset();
+
+        mHairPass.preRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
+        mHairPass.render(presentPassGraphicsContext, mResourceManager, frame);
+        mHairPass.postRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
 
         presentPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::Undefined, ResourceStates::RenderTarget);
 
@@ -249,8 +277,6 @@ namespace graphics
             const platform::Window::Description& description = mWindow.getDescription();
             resize(description.width, description.height);
         }
-
-        ++mCurrentFrame;
     }
 
     void Renderer::resize(const uint32_t width, const uint32_t height)
@@ -265,7 +291,7 @@ namespace graphics
         mSwapchain->resize(width, height);
         mVkFencesImagesInFlight.assign(mSwapchain->getImageCount(), VK_NULL_HANDLE);
 
-        mRayTracingPass.resize(width, height, mResourceManager);
+        // mRayTracingPass.resize(width, height, mResourceManager);
     }
 
     void Renderer::waitForFence(VkFence fence) const
@@ -343,24 +369,26 @@ namespace graphics
     {
         resetFence(mDevice, mVkFencesGraphics[frame.index]);
 
-        std::vector<VkSemaphoreSubmitInfo> vkSemaphoreSubmitInfosWaitGraphics(2);
+        std::vector<VkSemaphoreSubmitInfo> vkSemaphoreSubmitInfosWaitGraphics(1);
         vkSemaphoreSubmitInfosWaitGraphics[0].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
         vkSemaphoreSubmitInfosWaitGraphics[0].semaphore = backBuffer.imageAvailable;
         vkSemaphoreSubmitInfosWaitGraphics[0].stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        vkSemaphoreSubmitInfosWaitGraphics[1].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-        vkSemaphoreSubmitInfosWaitGraphics[1].semaphore = mVkSemaphoresComputeFinished[frame.index];
-        vkSemaphoreSubmitInfosWaitGraphics[1].stageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 
-        std::vector<VkSemaphoreSubmitInfo> vkSemaphoreSubmitInfosSignalGraphics(2);
+        if (mHasCopyPending[frame.index])
+        {
+            VkSemaphoreSubmitInfo vkSemaphoreSubmitInfoWaitCopy{};
+            vkSemaphoreSubmitInfoWaitCopy.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+            vkSemaphoreSubmitInfoWaitCopy.semaphore = mVkSemaphoresCopyFinished[frame.index];
+            vkSemaphoreSubmitInfoWaitCopy.stageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            vkSemaphoreSubmitInfosWaitGraphics.push_back(vkSemaphoreSubmitInfoWaitCopy);
+            mHasCopyPending[frame.index] = false;
+        }
+
+        std::vector<VkSemaphoreSubmitInfo> vkSemaphoreSubmitInfosSignalGraphics(1);
         vkSemaphoreSubmitInfosSignalGraphics[0].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
         vkSemaphoreSubmitInfosSignalGraphics[0].semaphore = backBuffer.renderFinished;
         vkSemaphoreSubmitInfosSignalGraphics[0].stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        vkSemaphoreSubmitInfosSignalGraphics[1].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-        vkSemaphoreSubmitInfosSignalGraphics[1].semaphore = mVkSemaphoresGraphicsReadDone[frame.index];
-        vkSemaphoreSubmitInfosSignalGraphics[1].stageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 
         submitBatch(mVkQueueGraphics, commandBufferSubmitInfos, vkSemaphoreSubmitInfosWaitGraphics, vkSemaphoreSubmitInfosSignalGraphics, mVkFencesGraphics[frame.index]);
-
-        mHasGraphicsReadPending[frame.index] = true;
     }
 }

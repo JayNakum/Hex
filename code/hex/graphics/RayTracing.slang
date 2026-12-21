@@ -72,8 +72,8 @@ Ray ray_get(in const uint2 pixel, inout uint randomNumberState)
                               ? float2(0.0f, 0.0f)
                               : sample_square(randomNumberState);
 
-    const float3 pixelSample = rayTracingParams.pixel00Loc.xyz 
-                             + (float(pixel.x) + offset.x) * rayTracingParams.pixelDeltaU.xyz 
+    const float3 pixelSample = rayTracingParams.pixel00Loc.xyz
+                             + (float(pixel.x) + offset.x) * rayTracingParams.pixelDeltaU.xyz
                              + (float(pixel.y) + offset.y) * rayTracingParams.pixelDeltaV.xyz;
 
     Ray r;

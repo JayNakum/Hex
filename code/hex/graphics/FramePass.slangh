@@ -3,8 +3,9 @@ struct FrameConstants
     float totalTime;
     float deltaTime;
     uint2 size;
+    uint2 frameNumber; // x = low 32 bits of the CPU uint64
     uint index;
-    const uint padding[3];
+    const uint _framePadding;
 };
 
 struct PassConstants

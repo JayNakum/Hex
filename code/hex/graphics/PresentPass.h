@@ -36,9 +36,9 @@ namespace graphics
 
         void copyDataToGPU(CommandContext&, const QueueFamilies&, ResourceManager&) override {}
         void freeGPUUploadData(ResourceManager&) override {}
-        void preRender(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame) override;
+        void preRender(CommandContext&, const QueueFamilies&, ResourceManager&, FrameConstants) override {}
         void render(CommandContext& context, const ResourceManager& resourceManager, FrameConstants frame) override;
-        void postRender(CommandContext& context, const QueueFamilies& queueFamilies, ResourceManager& resourceManager, FrameConstants frame) override;
+        void postRender(CommandContext&, const QueueFamilies&, ResourceManager&, FrameConstants) override {}
 
     private:
         struct BlitParams

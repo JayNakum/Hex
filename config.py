@@ -44,7 +44,7 @@ def fetch_dependencies(working_dir:str) -> bool:
 
     return okay
 
-MSBUILD = 'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\MSBuild\\Current\\Bin\\MSBuild.exe'
+MSBUILD = 'C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\MSBuild\\Current\\Bin\\MSBuild.exe'
 SOLUTION_DIR = os.path.join("build", "vs2022", "Hex.sln")
 
 def generate_projects() -> str:
@@ -64,7 +64,7 @@ TASKS = {
     'clean': {
         'func': clean_files,
         'kwargs': {
-            'file_extensions': ('.h', '.cpp', '.c', '.hlsl'),
+            'file_extensions': ('.h', '.cpp', '.c', '.slang', '.slangh'),
             'ignore_dir': ('.git', '.vscode', '__pycache__', 'build', 'vendors'),
             'working_dir': '.',
         }

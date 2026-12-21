@@ -70,6 +70,11 @@ namespace graphics
         return createImageResource(name, width, height, format, usage, category, VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
+    const VkImage& ResourceManager::createDepthTexture(const std::string& name, const uint32_t width, const uint32_t height, const VkFormat format, const VkImageUsageFlags usage, const MemoryHeap::ResourceCategory category)
+    {
+        return createImageResource(name, width, height, format, usage, category, VK_IMAGE_ASPECT_DEPTH_BIT);
+    }
+
     void ResourceManager::releaseImage(const std::string& name)
     {
         const std::unordered_map<std::string, ImageResource>::iterator it = mImages.find(name);
