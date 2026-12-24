@@ -124,8 +124,8 @@ namespace graphics
         , mGraphicsContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.graphics }, FRAMES_IN_FLIGHT }
         , mComputeContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.compute }, FRAMES_IN_FLIGHT }
         , mCopyContextPool{ mDevice, CommandContext::CreateInfo{ mQueueFamilies.copy }, FRAMES_IN_FLIGHT }
-        // , mRayTracingPass{ mDevice, mResourceManager }
-        , mHairPass{ mDevice, mResourceManager }
+        , mRayTracingPass{ mDevice, mResourceManager }
+        // , mHairPass{ mDevice, mResourceManager }
         , mPresentPass{ mDevice, mResourceManager, mSwapchain->getFormat() }
         , mImGuiPass{ mInstance, mPhysicalDevice, mDevice, mVkQueueGraphics, mQueueFamilies.graphics, mSwapchain->getFormat(), static_cast<uint32_t>(mSwapchain->getImageCount()), mWindow.get() }
         , mVkSemaphoresComputeFinished{}
@@ -156,8 +156,8 @@ namespace graphics
     {
         mDevice.waitIdle();
 
-        // mRayTracingPass.freeGPUUploadData(mResourceManager);
-        mHairPass.freeGPUUploadData(mResourceManager);
+        mRayTracingPass.freeGPUUploadData(mResourceManager);
+        // mHairPass.freeGPUUploadData(mResourceManager);
 
         ShaderInput::clearPipelineLayoutCache();
 
@@ -180,7 +180,7 @@ namespace graphics
         switch (renderObject.pass)
         {
         case RenderPassType::Hair:
-            mHairPass.addRenderObject(renderObject);
+            // mHairPass.addRenderObject(renderObject);
             break;
         default:
             HEX_ASSERT(false, "Unsupported render pass type.");
@@ -214,63 +214,67 @@ namespace graphics
 
         std::vector<VkCommandBufferSubmitInfo> copySubmitInfos;
 
-        // if (mRayTracingPass.needsCopyDataToGPU())
-        // {
-        //     CommandContext& rayTracingPassCopyContext = mCopyContextPool.requestContext(frame.index);
-        //     rayTracingPassCopyContext.reset();
-        //
-        //     mRayTracingPass.copyDataToGPU(rayTracingPassCopyContext, mQueueFamilies, mResourceManager);
-        //
-        //     copySubmitInfos.push_back(rayTracingPassCopyContext.finish());
-        // }
-
-        if (mHairPass.needsCopyDataToGPU())
+        if (mRayTracingPass.needsCopyDataToGPU())
         {
-            CommandContext& hairPassCopyContext = mCopyContextPool.requestContext(frame.index);
-            hairPassCopyContext.reset();
-
-            mHairPass.copyDataToGPU(hairPassCopyContext, mQueueFamilies, mResourceManager);
-
-            copySubmitInfos.push_back(hairPassCopyContext.finish());
+            CommandContext& rayTracingPassCopyContext = mCopyContextPool.requestContext(frame.index);
+            rayTracingPassCopyContext.reset();
+        
+            mRayTracingPass.copyDataToGPU(rayTracingPassCopyContext, mQueueFamilies, mResourceManager);
+        
+            copySubmitInfos.push_back(rayTracingPassCopyContext.finish());
         }
+
+        // if (mHairPass.needsCopyDataToGPU())
+        // {
+        //     CommandContext& hairPassCopyContext = mCopyContextPool.requestContext(frame.index);
+        //     hairPassCopyContext.reset();
+
+        //     mHairPass.copyDataToGPU(hairPassCopyContext, mQueueFamilies, mResourceManager);
+
+        //     copySubmitInfos.push_back(hairPassCopyContext.finish());
+        // }
 
         if (!copySubmitInfos.empty())
         {
             submitCopy(frame, copySubmitInfos);
         }
 
-        // CommandContext& rayTracingPassComputeContext = mComputeContextPool.requestContext(frame.index);
-        // rayTracingPassComputeContext.reset();
-        //
-        // mRayTracingPass.preDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
-        // mRayTracingPass.dispatch(rayTracingPassComputeContext, mResourceManager, frame);
-        // mRayTracingPass.postDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
-        //
-        // submitCompute(frame, { rayTracingPassComputeContext.finish() });
+        CommandContext& rayTracingPassComputeContext = mComputeContextPool.requestContext(frame.index);
+        rayTracingPassComputeContext.reset();
+
+        mRayTracingPass.preDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
+        mRayTracingPass.dispatch(rayTracingPassComputeContext, mResourceManager, frame);
+        mRayTracingPass.postDispatch(rayTracingPassComputeContext, mQueueFamilies, mResourceManager, frame);
+
+        submitCompute(frame, { rayTracingPassComputeContext.finish() });
+
+        // CommandContext& hairPassGraphicsContext = mGraphicsContextPool.requestContext(frame.index);
+        // hairPassGraphicsContext.reset();
+
+        // mHairPass.preRender(hairPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
+        // mHairPass.render(hairPassGraphicsContext, mResourceManager, frame);
+        // mHairPass.postRender(hairPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
 
         CommandContext& presentPassGraphicsContext = mGraphicsContextPool.requestContext(frame.index);
         presentPassGraphicsContext.reset();
-
-        mHairPass.preRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
-        mHairPass.render(presentPassGraphicsContext, mResourceManager, frame);
-        mHairPass.postRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
-
         presentPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::Undefined, ResourceStates::RenderTarget);
 
         mPresentPass.preRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
         mPresentPass.render(presentPassGraphicsContext, mResourceManager, frame);
         mPresentPass.postRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
 
-        presentPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::RenderTarget, ResourceStates::RenderTarget);
+        CommandContext& imGuiPassGraphicsContext = mGraphicsContextPool.requestContext(frame.index);
+        imGuiPassGraphicsContext.reset();
+        imGuiPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::RenderTarget, ResourceStates::RenderTarget);
 
-        mImGuiPass.preRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
-        mImGuiPass.render(presentPassGraphicsContext, mResourceManager, frame);
-        mImGuiPass.postRender(presentPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
+        mImGuiPass.preRender(imGuiPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
+        mImGuiPass.render(imGuiPassGraphicsContext, mResourceManager, frame);
+        mImGuiPass.postRender(imGuiPassGraphicsContext, mQueueFamilies, mResourceManager, frame);
 
-        presentPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::RenderTarget, ResourceStates::Present);
+        imGuiPassGraphicsContext.transitionBarrier(backBuffer.image, ResourceStates::RenderTarget, ResourceStates::Present);
 
         mVkFencesImagesInFlight[backBuffer.imageIndex] = mVkFencesGraphics[frame.index];
-        submitGraphics(frame, backBuffer, { presentPassGraphicsContext.finish() });
+        submitGraphics(frame, backBuffer, { presentPassGraphicsContext.finish(), imGuiPassGraphicsContext.finish() });
 
         if (!mSwapchain->present(mVkQueueGraphics, backBuffer))
         {

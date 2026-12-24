@@ -76,8 +76,8 @@ namespace graphics
         CommandContextPool mComputeContextPool;
         CommandContextPool mCopyContextPool;
 
-        // RayTracingPass mRayTracingPass;
-        HairPass mHairPass;
+        RayTracingPass mRayTracingPass;
+        // HairPass mHairPass;
         PresentPass mPresentPass;
         ImGuiPass mImGuiPass;
 

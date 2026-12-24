@@ -110,7 +110,7 @@ namespace graphics
                 MemoryHeap::ResourceCategory::UploadPersistentData);
 
             resourceManager.createImageView(
-                frameResourceID("RT_SceneColor_Hair_RenderPass", frameIndex),
+                frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frameIndex),
                 ResourceManager::ImageViewCreateInfo{},
                 frameResourceID("SR_SceneColor_Present_RenderPass", frameIndex));
         }
@@ -118,7 +118,7 @@ namespace graphics
 
     void PresentPass::render(CommandContext& context, const ResourceManager& resourceManager, FrameConstants frame)
     {
-        const std::string sourceName = frameResourceID("RT_SceneColor_Hair_RenderPass", frame.index);
+        const std::string sourceName = frameResourceID("UA_SceneColor_RayTracing_DispatchPass", frame.index);
         const VkImageView vkImageViewSource = resourceManager.getImageView(sourceName, frameResourceID("SR_SceneColor_Present_RenderPass", frame.index));
         const VkExtent2D vkExtent2DSource = resourceManager.getExtent(sourceName);
 
